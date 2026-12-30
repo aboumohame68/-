@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.config.AppConfig
 import com.example.data.ExerciseDatabase
-import com.example.data.ModelRepository
 import com.example.data.WorkoutGenerator
 import com.example.model.ActiveExerciseLog
 import com.example.model.ActiveWorkoutState
@@ -20,8 +19,6 @@ import com.example.model.GeneratedWorkoutSession
 import com.example.model.GraphicsQuality
 import com.example.model.LoggedSet
 import com.example.model.MainTab
-import com.example.model.ModelAssetState
-import com.example.model.ParsedMuscleCatalog
 import com.example.model.PersonalRecord
 import com.example.model.RpeRating
 import com.example.model.TempoPreset
@@ -69,10 +66,6 @@ data class ContiplineUiState(
     val showProfileEditor: Boolean = false,
     val showAboutDialog: Boolean = false,
     val exportedBackupJson: String? = null,
-    // Preserved GitHub 3D model state
-    val modelState: ModelAssetState = ModelAssetState.Checking,
-    val parsedCatalog: ParsedMuscleCatalog? = null,
-    val sceneViewFailedReason: String? = null,
     // Music player state
     val musicPlayerState: MusicPlayerState = MusicPlayerState(),
     // Feedback
@@ -85,12 +78,10 @@ class ContiplineViewModel(application: Application) : AndroidViewModel(applicati
     private val authService = ContiplineAuthService()
     private val adService = ContiplineAdService()
     private val audioService = LocalMusicAndFeedbackService(application)
-    private val modelRepository = ModelRepository(application)
 
     private val _uiState = MutableStateFlow(ContiplineUiState())
     val uiState: StateFlow<ContiplineUiState> = _uiState.asStateFlow()
 
-    private var downloadJob: Job? = null
     private var workoutTimerJob: Job? = null
     private var adTimerJob: Job? = null
     private var regenerateCounter = 0
@@ -127,7 +118,14 @@ class ContiplineViewModel(application: Application) : AndroidViewModel(applicati
                 _uiState.update { it.copy(musicPlayerState = pState) }
             }
         }
-        startModelCheckAndDownload(forceRedownload = false)
+        // Clean up any legacy downloaded static GLB cache left from older installs
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                java.io.File(application.filesDir, "models/human_muscle_rig").deleteRecursively()
+                java.io.File(application.filesDir, "models/human_muscle_rig_staging").deleteRecursively()
+                java.io.File(application.cacheDir, "human_muscle_rig_download.zip").delete()
+            }
+        }
     }
 
     // --- Welcome & Onboarding ---
@@ -577,26 +575,6 @@ class ContiplineViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.update { it.copy(snapshot = next.copy(todayWorkout = daily), todayWorkout = daily, toastMessage = "تمت إعادة ضبط التقدم والسجل") }
         }
     }
-
-    // --- Preserved GitHub 3D Model Downloader ---
-
-    fun startModelCheckAndDownload(forceRedownload: Boolean = false) {
-        downloadJob?.cancel()
-        _uiState.update { it.copy(sceneViewFailedReason = null) }
-        downloadJob = viewModelScope.launch {
-            modelRepository.ensureModelAvailable(forceRedownload).collect { state ->
-                if (state is ModelAssetState.Ready) {
-                    val catalog = modelRepository.loadParsedCatalog(state.assets.jsonFilePaths)
-                    _uiState.update { it.copy(modelState = state, parsedCatalog = catalog) }
-                } else {
-                    _uiState.update { it.copy(modelState = state) }
-                }
-            }
-        }
-    }
-
-    fun retryDownload() = startModelCheckAndDownload(forceRedownload = false)
-    fun reportSceneViewFailure(reason: String) = _uiState.update { it.copy(sceneViewFailedReason = reason) }
 
     fun consumeToast() = _uiState.update { it.copy(toastMessage = null) }
     private fun showToast(msg: String) = _uiState.update { it.copy(toastMessage = msg) }

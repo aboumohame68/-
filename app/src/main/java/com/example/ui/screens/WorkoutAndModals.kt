@@ -59,14 +59,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.config.AppConfig
 import com.example.data.ExerciseDatabase
-import com.example.data.ModelRepository
 import com.example.data.WorkoutGenerator
 import com.example.model.ActiveWorkoutState
 import com.example.model.BodyPartCategory
 import com.example.model.CustomMusicTrack
 import com.example.model.GraphicsQuality
-import com.example.model.ModelAssetState
-import com.example.model.ParsedMuscleCatalog
 import com.example.model.RichExercise
 import com.example.model.RpeRating
 import com.example.model.TempoPreset
@@ -133,15 +130,10 @@ fun OnDemandGeneratorDialog(
 fun ExerciseDetailDialog(
     exercise: RichExercise,
     isFavorite: Boolean,
-    modelState: ModelAssetState,
-    parsedCatalog: ParsedMuscleCatalog?,
-    sceneViewFailedReason: String?,
     graphicsQuality: GraphicsQuality,
     defaultTempo: TempoPreset,
     showMuscleTensionDefault: Boolean,
     onToggleMuscleTensionDefault: () -> Unit,
-    onRetryDownload: () -> Unit,
-    onSceneViewError: (String) -> Unit,
     onToggleFavorite: () -> Unit,
     onStartSingle: () -> Unit,
     onOpenSubstitute: (String) -> Unit,
@@ -173,18 +165,13 @@ fun ExerciseDetailDialog(
                 }
             }
 
-            // Phase 2 Bright 3D Studio: Animated coach by default + GitHub GLB toggle + muscle tension & micro-tears
+            // Sole default bright 3D studio animated coach (1:1 per exercise, zero squat fallback)
             ExerciseStudioViewport(
                 exercise = exercise,
-                modelState = modelState,
-                parsedCatalog = parsedCatalog,
-                sceneViewFailedReason = sceneViewFailedReason,
                 graphicsQuality = graphicsQuality,
                 tempoSecondsPerRep = defaultTempo.secondsPerRep,
                 showMuscleTension = showMuscleTensionDefault,
                 onToggleMuscleTension = onToggleMuscleTensionDefault,
-                onRetryDownload = onRetryDownload,
-                onSceneViewError = onSceneViewError,
                 stageHeight = 296.dp,
             )
 
@@ -253,9 +240,6 @@ private fun StatCell(label: String, value: String) {
 @Composable
 fun ActiveWorkoutDialog(
     state: ActiveWorkoutState,
-    modelState: ModelAssetState,
-    parsedCatalog: ParsedMuscleCatalog?,
-    sceneViewFailedReason: String?,
     graphicsQuality: GraphicsQuality,
     musicTracks: List<CustomMusicTrack>,
     musicPlayerState: MusicPlayerState,
@@ -263,8 +247,6 @@ fun ActiveWorkoutDialog(
     isMuted: Boolean,
     sfxEnabled: Boolean,
     hapticsEnabled: Boolean,
-    onRetryDownload: () -> Unit,
-    onSceneViewError: (String) -> Unit,
     onTogglePause: () -> Unit,
     onSelectTempo: (TempoPreset) -> Unit,
     onToggleMuscleTension: () -> Unit,
@@ -332,15 +314,10 @@ fun ActiveWorkoutDialog(
             ) {
                 ExerciseStudioViewport(
                     exercise = ex,
-                    modelState = modelState,
-                    parsedCatalog = parsedCatalog,
-                    sceneViewFailedReason = sceneViewFailedReason,
                     graphicsQuality = graphicsQuality,
                     tempoSecondsPerRep = state.tempo.secondsPerRep,
                     showMuscleTension = state.showMuscleTension,
                     onToggleMuscleTension = onToggleMuscleTension,
-                    onRetryDownload = onRetryDownload,
-                    onSceneViewError = onSceneViewError,
                     stageHeight = 232.dp,
                     externalIsPlaying = !state.isPaused && state.restSecondsRemaining == 0,
                 )
@@ -483,15 +460,9 @@ fun AboutContiplineDialog(onClose: () -> Unit) {
             Text("الإصدار ${AppConfig.APP_VERSION}", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "تطبيق تدريب منزلي بوزن الجسم فقط بدون معدات وبدون إنترنت بعد أول تحميل لمجسم العضلات. تُحفظ جميع بياناتك وسجلاتك محلياً على جهازك بالكامل.",
+                text = "تطبيق تدريب منزلي بوزن الجسم فقط بدون معدات وبدون إنترنت. يعمل عبر محرك تحريك ثلاثي الأبعاد مدمج مخصص لكل تمرين من التمارين الـ 53 مع تأثير توتر وتمزّق العضلات. تُحفظ جميع بياناتك وموسيقاك وسجلاتك محلياً على جهازك بالكامل.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textPrimary,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "ترخيص المجسم ثلاثي الأبعاد: human-muscle-rig (CC BY 4.0) — Robin Neubauer & BodyParts3D\nالمصدر: ${ModelRepository.MODEL_DOWNLOAD_URL}",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
             )
             Spacer(modifier = Modifier.height(16.dp))
             PrimaryLimeButton(text = "إغلاق", onClick = onClose)

@@ -210,17 +210,12 @@ class MainActivity : ComponentActivity() {
                         ExerciseDetailDialog(
                             exercise = ex,
                             isFavorite = id in uiState.snapshot.favorites,
-                            modelState = uiState.modelState,
-                            parsedCatalog = uiState.parsedCatalog,
-                            sceneViewFailedReason = uiState.sceneViewFailedReason,
                             graphicsQuality = prefs.graphicsQuality,
                             defaultTempo = prefs.defaultTempo,
                             showMuscleTensionDefault = prefs.showMuscleTensionOverlay,
                             onToggleMuscleTensionDefault = {
                                 viewModel.toggleMuscleTensionDefault(!prefs.showMuscleTensionOverlay)
                             },
-                            onRetryDownload = viewModel::retryDownload,
-                            onSceneViewError = viewModel::reportSceneViewFailure,
                             onToggleFavorite = { viewModel.toggleFavorite(id) },
                             onStartSingle = { viewModel.startSingleExercise(id) },
                             onOpenSubstitute = viewModel::openExerciseDetail,
@@ -239,9 +234,6 @@ class MainActivity : ComponentActivity() {
                 uiState.activeWorkout?.let { sessionState ->
                     ActiveWorkoutDialog(
                         state = sessionState,
-                        modelState = uiState.modelState,
-                        parsedCatalog = uiState.parsedCatalog,
-                        sceneViewFailedReason = uiState.sceneViewFailedReason,
                         graphicsQuality = prefs.graphicsQuality,
                         musicTracks = uiState.snapshot.customTracks,
                         musicPlayerState = uiState.musicPlayerState,
@@ -249,8 +241,6 @@ class MainActivity : ComponentActivity() {
                         isMuted = prefs.isMuted,
                         sfxEnabled = prefs.soundSfxEnabled,
                         hapticsEnabled = prefs.hapticsEnabled,
-                        onRetryDownload = viewModel::retryDownload,
-                        onSceneViewError = viewModel::reportSceneViewFailure,
                         onTogglePause = viewModel::toggleWorkoutPause,
                         onSelectTempo = viewModel::selectWorkoutTempo,
                         onToggleMuscleTension = viewModel::toggleWorkoutMuscleTension,

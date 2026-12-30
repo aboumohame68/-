@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,41 +48,25 @@ import androidx.compose.ui.unit.dp
 import com.example.data.WorkoutGenerator
 import com.example.model.CameraPreset
 import com.example.model.GraphicsQuality
-import com.example.model.ModelAssetState
-import com.example.model.ParsedMuscleCatalog
 import com.example.model.RichExercise
 import com.example.ui.theme.LocalContiplinePalette
 
-enum class StudioViewportMode {
-    ANIMATED_COACH,
-    GITHUB_GLB,
-}
-
 /**
- * Unified Phase 2 bright 3D studio stage used in BOTH ExerciseDetailDialog and ActiveWorkoutDialog.
- * - Defaults to the articulated animated 3D coach with unique per-exercise movement (zero Squat fallback).
- * - One-tap switch to the original GitHub `human-muscle-rig.glb` model inside the same bright studio frame.
- * - Auto-selects the exercise's optimal CameraPreset + quick angle chips, Play/Pause, 0.5x Slow Motion, and tension toggle.
+ * Sole, default bright 3D studio stage for all 53 zero-equipment bodyweight exercises.
+ * Static GitHub human-muscle-rig.glb & SceneView removed completely — zero fallback to squats.
  */
 @Composable
 fun ExerciseStudioViewport(
     exercise: RichExercise,
-    modelState: ModelAssetState,
-    parsedCatalog: ParsedMuscleCatalog?,
-    sceneViewFailedReason: String?,
     graphicsQuality: GraphicsQuality,
     tempoSecondsPerRep: Float,
     showMuscleTension: Boolean,
     onToggleMuscleTension: () -> Unit,
-    onRetryDownload: () -> Unit,
-    onSceneViewError: (String) -> Unit,
     modifier: Modifier = Modifier,
     stageHeight: Dp = 272.dp,
-    initialMode: StudioViewportMode = StudioViewportMode.ANIMATED_COACH,
     externalIsPlaying: Boolean? = null,
 ) {
     val palette = LocalContiplinePalette.current
-    var mode by remember(exercise.id) { mutableStateOf(initialMode) }
     var selectedCamera by remember(exercise.id) { mutableStateOf(exercise.cameraPreset) }
     var cameraResetToken by remember(exercise.id) { mutableIntStateOf(0) }
     var localPlaying by remember(exercise.id) { mutableStateOf(true) }
@@ -102,70 +85,32 @@ fun ExerciseStudioViewport(
     val stageOverlayText = Color(0xFFF5F7FA)
 
     MatteCard(padding = 6.dp, modifier = modifier.fillMaxWidth()) {
-        // --- Stage Frame ---
+        // --- Bright 3D Studio Frame ---
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(stageHeight)
                 .clip(RoundedCornerShape(12.dp)),
         ) {
-            when (mode) {
-                StudioViewportMode.ANIMATED_COACH -> {
-                    ProceduralStudioCanvas(
-                        animationKey = exercise.animationKey,
-                        primaryMuscleId = exercise.primaryMuscleId,
-                        secondaryMuscleIds = exercise.secondaryMuscleIds.toSet(),
-                        cameraPreset = selectedCamera,
-                        cameraResetToken = cameraResetToken,
-                        isPlaying = effectivePlaying,
-                        slowMotion = slowMotion,
-                        tempoSecondsPerRep = tempoSecondsPerRep,
-                        showMuscleTension = showMuscleTension,
-                        quality = graphicsQuality,
-                        onPhaseChanged = { label, tension ->
-                            phaseLabel = label
-                            liveTension = tension
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+            ProceduralStudioCanvas(
+                animationKey = exercise.animationKey,
+                primaryMuscleId = exercise.primaryMuscleId,
+                secondaryMuscleIds = exercise.secondaryMuscleIds.toSet(),
+                cameraPreset = selectedCamera,
+                cameraResetToken = cameraResetToken,
+                isPlaying = effectivePlaying,
+                slowMotion = slowMotion,
+                tempoSecondsPerRep = tempoSecondsPerRep,
+                showMuscleTension = showMuscleTension,
+                quality = graphicsQuality,
+                onPhaseChanged = { label, tension ->
+                    phaseLabel = label
+                    liveTension = tension
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
 
-                StudioViewportMode.GITHUB_GLB -> {
-                    val readyState = modelState as? ModelAssetState.Ready
-                    if (readyState != null && sceneViewFailedReason == null) {
-                        SceneViewMuscleViewport(
-                            glbFilePath = readyState.assets.glbFilePath,
-                            parsedCatalog = parsedCatalog,
-                            slowMotionEnabled = slowMotion && effectivePlaying,
-                            primaryMuscleId = exercise.primaryMuscleId,
-                            secondaryMuscleIds = exercise.secondaryMuscleIds.toSet(),
-                            highlightIntensity = 1.0f,
-                            showMuscleTension = showMuscleTension,
-                            quality = graphicsQuality,
-                            cameraResetToken = cameraResetToken,
-                            orbitDistance = 3.05f,
-                            onMuscleTapped = {},
-                            onLoadError = onSceneViewError,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color(0xFFE9EEF5))
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ModelDownloadCard(
-                                state = modelState,
-                                onRetry = onRetryDownload,
-                                sceneViewError = sceneViewFailedReason,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // --- Top Row: Mode Switcher Pill + Reset Camera ---
+            // --- Top Row: Live Phase Badge + Reset Camera ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -179,20 +124,24 @@ fun ExerciseStudioViewport(
                     shape = RoundedCornerShape(999.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ModeChip(
-                            label = "المتحرك",
-                            selected = mode == StudioViewportMode.ANIMATED_COACH,
-                            onClick = { mode = StudioViewportMode.ANIMATED_COACH },
-                            tag = "studio_mode_animated",
+                        val dotColor = if (showMuscleTension) {
+                            if (liveTension > 0.65f) Color(0xFFFF3B1F) else Color(0xFFFF8C38)
+                        } else Color(0xFF94A3B8)
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
                         )
-                        ModeChip(
-                            label = "GitHub الأصلي",
-                            selected = mode == StudioViewportMode.GITHUB_GLB,
-                            onClick = { mode = StudioViewportMode.GITHUB_GLB },
-                            tag = "studio_mode_github",
+                        Text(
+                            text = phaseLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = stageOverlayText,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -218,7 +167,7 @@ fun ExerciseStudioViewport(
                 }
             }
 
-            // --- Bottom Stage HUD: Phase label + Live tension bar + Playback ---
+            // --- Bottom Stage HUD: Playback + 0.5x + Tension Toggle ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -227,39 +176,20 @@ fun ExerciseStudioViewport(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Phase & tension indicator pill
+                // Live tension readout chip
                 Surface(
                     color = stageOverlayBg,
                     shape = RoundedCornerShape(999.dp),
                 ) {
-                    Row(
+                    Text(
+                        text = if (showMuscleTension) "شد العضلة ${(liveTension * 100).toInt()}%" else "وضع التوتر متوقف",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (showMuscleTension && liveTension > 0.65f) Color(0xFFFF7A59) else stageOverlayText,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val dotColor = if (showMuscleTension) {
-                            if (liveTension > 0.65f) Color(0xFFFF3B1F) else Color(0xFFFF8C38)
-                        } else Color(0xFF94A3B8)
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
-                        )
-                        Text(
-                            text = if (mode == StudioViewportMode.ANIMATED_COACH) {
-                                phaseLabel
-                            } else {
-                                WorkoutGenerator.muscleNameAr(exercise.primaryMuscleId)
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = stageOverlayText,
-                            maxLines = 1,
-                        )
-                    }
+                        maxLines = 1,
+                    )
                 }
 
-                // Playback + 0.5x + Tension controls (48dp touch targets!)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (externalIsPlaying == null) {
                         Surface(color = stageOverlayBg, shape = CircleShape) {
@@ -346,17 +276,14 @@ fun ExerciseStudioViewport(
             )
             Spacer(modifier = Modifier.width(2.dp))
             CameraPreset.entries.forEach { preset ->
-                val isSelected = selectedCamera == preset && mode == StudioViewportMode.ANIMATED_COACH
+                val isSelected = selectedCamera == preset
                 Surface(
                     color = if (isSelected) palette.limeAccent else palette.groupedRowSurface,
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable {
-                            mode = StudioViewportMode.ANIMATED_COACH
-                            selectedCamera = preset
-                        }
+                        .clickable { selectedCamera = preset }
                         .testTag("camera_angle_${preset.name.lowercase()}"),
                 ) {
                     Text(
@@ -398,34 +325,6 @@ fun ExerciseStudioViewport(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ModeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    tag: String,
-) {
-    Surface(
-        color = if (selected) Color(0xFFC8F135) else Color.Transparent,
-        shape = RoundedCornerShape(999.dp),
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = if (selected) Color(0xFF0C0E12) else Color(0xFFF5F7FA),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            maxLines = 1,
-        )
     }
 }
 
