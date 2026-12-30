@@ -1,15 +1,16 @@
-# Contipline — APK Build & Export Guide
+# Contipline — دليل تحميل ملف APK
 
-No binary `.apk` file is committed inside source control because Gradle generates it automatically.
+لا يُحفظ ملف `.apk` الثنائي (~56 ميجابايت) داخل ملفات الكود النصية حتى لا تتعطل عمليات الحفظ والتصدير.
 
-## Fast Export from Google AI Studio
-1. Open the AI Studio Settings / Export menu.
-2. Select **Build APK** to download the installable Android package.
+## أسهل طريقة من الهاتف (GitHub Releases)
+1. ارفع المشروع إلى **GitHub** عبر زر GitHub في AI Studio.
+2. انتظر اكتمال **`Build Contipline APK`** في تبويب **Actions**.
+3. افتح صفحة **Releases** في مستودعك واضغط مباشرةً على **`Contipline-debug.apk`** للتحميل والتثبيت.
 
-## Manual Gradle Build
+## البناء اليدوي على الكمبيوتر
 ```bash
 ./gradlew :app:assembleDebug
 ```
+المسار الناتج: `app/build/outputs/apk/debug/app-debug.apk`
 
-Output path:
-`app/build/outputs/apk/debug/app-debug.apk`
+للتفاصيل الكاملة راجع ملف `README.md`.

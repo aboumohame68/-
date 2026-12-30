@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
@@ -41,9 +44,25 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      - name: Upload Contipline APK artifact
+      - name: Prepare direct download APK filename
+        run: cp app/build/outputs/apk/debug/app-debug.apk Contipline-debug.apk
+
+      - name: Upload Contipline APK artifact (backup)
         uses: actions/upload-artifact@v4
         with:
           name: Contipline-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Contipline-debug.apk
           retention-days: 30
+
+      - name: Publish direct APK download to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Contipline — أحدث نسخة APK
+          body: |
+            اضغط مباشرة على **`Contipline-debug.apk`** أدناه لتحميل التطبيق وتثبيته على هاتف أندرويد.
+
+            تم البناء تلقائياً عبر GitHub Actions (SHA: `${{ github.sha }}`).
+          files: Contipline-debug.apk
+          make_latest: 'true'
+          fail_on_unmatched_files: true
