@@ -1,0 +1,6 @@
+{
+  "name": "Contipline",
+  "description": "Flagship discipline-driven training app forged by consistency: strict coaching, 65+ multi-discipline exercises, skin-tone anatomy & brain-to-muscle neural pathway visualization, SceneView 3D GLB viewer, workout logger, analytics, nutrition, audio player, and instant AR/EN/FR/ES themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,15 @@
+# Contipline — APK Build & Export Guide
+
+No binary `.apk` file is committed inside source control because Gradle generates it automatically.
+
+## Fast Export from Google AI Studio
+1. Open the AI Studio Settings / Export menu.
+2. Select **Build APK** to download the installable Android package.
+
+## Manual Gradle Build
+```bash
+./gradlew :app:assembleDebug
+```
+
+Output path:
+`app/build/outputs/apk/debug/app-debug.apk`
