@@ -1,10 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,263 +16,172 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ExerciseDatabase
-import com.example.data.MuscleCatalog
-import com.example.locales.AppLanguage
-import com.example.model.CustomRoutine
-import com.example.model.EquipmentType
-import com.example.model.ExerciseDiscipline
-import com.example.model.FitnessLevel
+import com.example.data.WorkoutGenerator
+import com.example.model.BodyPartCategory
+import com.example.model.InjuryArea
 import com.example.ui.ContiplineUiState
-import com.example.ui.components.ContiplineCard
+import com.example.ui.components.MatteCard
+import com.example.ui.components.PillChip
+import com.example.ui.components.StatusDot
 import com.example.ui.theme.ContiplineThemes
-import com.example.ui.theme.LocalAppStrings
 import com.example.ui.theme.LocalContiplinePalette
 
 @Composable
 fun TrainLibraryScreen(
     uiState: ContiplineUiState,
     onSearchChange: (String) -> Unit,
-    onSelectDiscipline: (ExerciseDiscipline?) -> Unit,
-    onSelectMuscle: (String?) -> Unit,
-    onSelectEquipment: (EquipmentType?) -> Unit,
-    onSelectDifficulty: (FitnessLevel?) -> Unit,
+    onSelectCategory: (BodyPartCategory?) -> Unit,
     onToggleFavoritesOnly: () -> Unit,
     onToggleFavorite: (String) -> Unit,
     onOpenExercise: (String) -> Unit,
-    onOpenRoutineBuilder: () -> Unit,
-    onStartRoutine: (CustomRoutine) -> Unit,
-    onDuplicateRoutine: (CustomRoutine) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
-    val lang = uiState.snapshot.prefs.language
-    val isAr = lang == AppLanguage.AR
-
-    val filtered = remember(
-        uiState.searchQuery,
-        uiState.selectedDiscipline,
-        uiState.selectedMuscleFilter,
-        uiState.selectedEquipmentFilter,
-        uiState.selectedDifficultyFilter,
-        uiState.showFavoritesOnly,
-        uiState.snapshot.favorites,
-    ) {
-        val q = uiState.searchQuery.trim().lowercase()
-        ExerciseDatabase.all.filter { ex ->
-            val matchQ = q.isEmpty() ||
-                ex.nameEn.lowercase().contains(q) ||
-                ex.nameAr.lowercase().contains(q) ||
-                ex.primaryMuscleId.contains(q) ||
-                ex.equipment.name.lowercase().contains(q)
-            val matchDisc = uiState.selectedDiscipline == null || ex.discipline == uiState.selectedDiscipline
-            val matchMuscle = uiState.selectedMuscleFilter == null || ex.primaryMuscleId == uiState.selectedMuscleFilter || uiState.selectedMuscleFilter in ex.secondaryMuscleIds
-            val matchEq = uiState.selectedEquipmentFilter == null || ex.equipment == uiState.selectedEquipmentFilter
-            val matchDiff = uiState.selectedDifficultyFilter == null || ex.difficulty == uiState.selectedDifficultyFilter
-            val matchFav = !uiState.showFavoritesOnly || ex.id in uiState.snapshot.favorites
-            matchQ && matchDisc && matchMuscle && matchEq && matchDiff && matchFav
-        }
+    val activeInjuries = uiState.snapshot.profile.injuries - InjuryArea.NONE
+    val filtered = ExerciseDatabase.all.filter { ex ->
+        val matchesQuery = uiState.searchQuery.isBlank() ||
+            ex.nameAr.contains(uiState.searchQuery, ignoreCase = true) ||
+            WorkoutGenerator.muscleNameAr(ex.primaryMuscleId).contains(uiState.searchQuery, ignoreCase = true)
+        val matchesCat = uiState.selectedCategory == null || ex.bodyPart == uiState.selectedCategory
+        val matchesFav = !uiState.showFavoritesOnly || ex.id in uiState.snapshot.favorites
+        matchesQuery && matchesCat && matchesFav
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 140.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text(strings["library_title"], style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
-                    Text("${filtered.size} / ${ExerciseDatabase.all.size} • 6 Disciplines", style = MaterialTheme.typography.labelSmall, color = palette.primaryAccent)
-                }
-                OutlinedButton(
-                    onClick = onOpenRoutineBuilder,
-                    border = BorderStroke(1.dp, palette.primaryAccent),
-                    modifier = Modifier.testTag("open_routine_builder_button"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.primaryAccent)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(strings["library_new_routine"], color = palette.primaryAccent, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-
-        // Custom Routines horizontal shelf
-        if (uiState.snapshot.customRoutines.isNotEmpty()) {
-            item {
-                Text(strings["library_builders"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                Spacer(modifier = Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(uiState.snapshot.customRoutines, key = { it.id }) { rt ->
-                        ContiplineCard(
-                            modifier = Modifier.width(230.dp),
-                            contentPadding = 12.dp,
-                            accentBorder = true,
-                        ) {
-                            Text(rt.name, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, maxLines = 1)
-                            Text("${rt.exerciseIds.size} exercises • ${rt.focusLabel}", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    color = palette.primaryAccent,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.clickable { onStartRoutine(rt) },
-                                ) {
-                                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF1A1410), modifier = Modifier.size(16.dp))
-                                        Text(if (isAr) "ابدأ" else "Start", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = androidx.compose.ui.graphics.Color(0xFF1A1410))
-                                    }
-                                }
-                                IconButton(onClick = { onDuplicateRoutine(rt) }) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Search input
-        item {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = onSearchChange,
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.primaryAccent) },
-                placeholder = { Text(strings["library_search"], style = MaterialTheme.typography.bodyMedium) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("library_search_input"),
+        Column {
+            Text("مكتبة التمارين", style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
+            Text(
+                text = "${filtered.size} تمرين بوزن الجسم فقط — بدون أي معدات",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
             )
         }
 
-        // Discipline & Favorites Filter Strip
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item {
-                    SelectChip(strings["library_all"], uiState.selectedDiscipline == null && !uiState.showFavoritesOnly) {
-                        onSelectDiscipline(null)
-                        onSelectMuscle(null)
-                        onSelectEquipment(null)
-                        onSelectDifficulty(null)
-                        if (uiState.showFavoritesOnly) onToggleFavoritesOnly()
-                    }
+        OutlinedTextField(
+            value = uiState.searchQuery,
+            onValueChange = onSearchChange,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textSecondary) },
+            placeholder = { Text("ابحث عن تمرين أو عضلة...", color = palette.textSecondary) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = palette.limeAccent,
+                unfocusedBorderColor = palette.divider,
+                focusedContainerColor = palette.cardSurface,
+                unfocusedContainerColor = palette.cardSurface,
+                focusedTextColor = palette.textPrimary,
+                unfocusedTextColor = palette.textPrimary,
+            ),
+            modifier = Modifier.fillMaxWidth().testTag("library_search_input"),
+        )
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                PillChip("الكل", uiState.selectedCategory == null && !uiState.showFavoritesOnly) {
+                    onSelectCategory(null)
+                    if (uiState.showFavoritesOnly) onToggleFavoritesOnly()
                 }
-                item {
-                    SelectChip(strings["library_favorites"], uiState.showFavoritesOnly) { onToggleFavoritesOnly() }
-                }
-                items(ExerciseDiscipline.entries) { d ->
-                    SelectChip(if (isAr) d.labelAr else d.labelEn, uiState.selectedDiscipline == d) {
-                        onSelectDiscipline(if (uiState.selectedDiscipline == d) null else d)
-                    }
+            }
+            item {
+                PillChip("المفضلة", uiState.showFavoritesOnly) { onToggleFavoritesOnly() }
+            }
+            items(BodyPartCategory.entries) { cat ->
+                PillChip(cat.labelAr, uiState.selectedCategory == cat) {
+                    onSelectCategory(if (uiState.selectedCategory == cat) null else cat)
                 }
             }
         }
 
-        // Muscle Filter Strip
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(MuscleCatalog.allGroups, key = { it.id }) { m ->
-                    val active = uiState.selectedMuscleFilter == m.id
-                    val sigColor = ContiplineThemes.muscleColor(m.id)
-                    Surface(
-                        color = if (active) sigColor.copy(alpha = 0.28f) else palette.surfaceGlass,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, if (active) sigColor else palette.metallicBorder),
-                        modifier = Modifier.clickable { onSelectMuscle(if (active) null else m.id) },
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 20.dp),
+        ) {
+            items(filtered, key = { it.id }) { ex ->
+                val isFav = ex.id in uiState.snapshot.favorites
+                val needsCaution = activeInjuries.isNotEmpty() && ex.contraindicatedInjuries.any { it in activeInjuries }
+                val targetStr = if (ex.isTimed) "${ex.defaultRepsOrSeconds} ث" else "${ex.defaultRepsOrSeconds} تكرار"
+
+                MatteCard(
+                    padding = 14.dp,
+                    onClick = { onOpenExercise(ex.id) },
+                    modifier = Modifier.testTag("exercise_card_${ex.id}"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(sigColor))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(if (isAr) m.nameAr else m.englishHint, style = MaterialTheme.typography.labelSmall, color = palette.textPrimary)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                StatusDot(ContiplineThemes.muscleColor(ex.primaryMuscleId))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(ex.nameAr, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TagPill(WorkoutGenerator.muscleNameAr(ex.primaryMuscleId))
+                                TagPill(ex.difficulty.labelAr)
+                                TagPill("${ex.defaultSets} × $targetStr")
+                            }
+                            if (needsCaution) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = palette.warning, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("يتوفر بديل آمن لإصابتك", style = MaterialTheme.typography.labelSmall, color = palette.warning)
+                                }
+                            }
+                        }
+
+                        IconButton(onClick = { onToggleFavorite(ex.id) }) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "مفضلة",
+                                tint = if (isFav) palette.signalOrange else palette.textSecondary,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        // Equipment & Difficulty compact row
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(EquipmentType.entries) { eq ->
-                    SelectChip(if (isAr) eq.labelAr else eq.labelEn, uiState.selectedEquipmentFilter == eq) {
-                        onSelectEquipment(if (uiState.selectedEquipmentFilter == eq) null else eq)
-                    }
-                }
-                items(FitnessLevel.entries) { diff ->
-                    SelectChip(if (isAr) diff.labelAr else diff.labelEn, uiState.selectedDifficultyFilter == diff) {
-                        onSelectDifficulty(if (uiState.selectedDifficultyFilter == diff) null else diff)
-                    }
-                }
-            }
-        }
-
-        // Exercise Cards
-        items(filtered, key = { it.id }) { ex ->
-            val isFav = ex.id in uiState.snapshot.favorites
-            val muscleColor = ContiplineThemes.muscleColor(ex.primaryMuscleId)
-            val muscleLabel = MuscleCatalog.findById(ex.primaryMuscleId)?.let { if (isAr) it.nameAr else it.englishHint } ?: ex.primaryMuscleId
-
-            ContiplineCard(
-                modifier = Modifier.clickable { onOpenExercise(ex.id) }.testTag("exercise_row_${ex.id}"),
-                contentPadding = 12.dp,
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp, 44.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(muscleColor),
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(ex.localizedName(lang), style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "$muscleLabel • ${if (isAr) ex.equipment.labelAr else ex.equipment.labelEn} • ${if (isAr) ex.difficulty.labelAr else ex.difficulty.labelEn}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary,
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = "${ex.defaultSets} × ${ex.defaultReps} • ${ex.durationMin} min • ${ex.tempo}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = muscleColor,
-                        )
-                    }
-                    IconButton(onClick = { onToggleFavorite(ex.id) }) {
-                        Icon(
-                            imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = null,
-                            tint = if (isFav) palette.danger else palette.textSecondary,
-                        )
-                    }
-                }
-            }
-        }
+@Composable
+private fun TagPill(label: String) {
+    val palette = LocalContiplinePalette.current
+    Surface(
+        color = palette.groupedRowSurface,
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, palette.divider),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textSecondary,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
     }
 }

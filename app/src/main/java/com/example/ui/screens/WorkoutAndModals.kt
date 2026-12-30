@@ -2,10 +2,11 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,37 +18,30 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,418 +50,402 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.config.AppConfig
 import com.example.data.ExerciseDatabase
-import com.example.data.MuscleCatalog
-import com.example.locales.AppLanguage
-import com.example.model.ActiveWorkoutSession
-import com.example.model.AppPreferences
+import com.example.data.ModelRepository
+import com.example.data.WorkoutGenerator
+import com.example.model.ActiveWorkoutState
+import com.example.model.BodyPartCategory
+import com.example.model.CustomMusicTrack
 import com.example.model.GraphicsQuality
 import com.example.model.ModelAssetState
 import com.example.model.ParsedMuscleCatalog
 import com.example.model.RichExercise
-import com.example.model.SetType
-import com.example.model.UnitSystem
-import com.example.ui.components.ContiplineCard
-import com.example.ui.components.GymPhotoBackdrop
-import com.example.ui.components.ModelDownloadCard
-import com.example.ui.components.SceneViewMuscleViewport
-import com.example.ui.theme.ContiplineThemes
-import com.example.ui.theme.LocalAppStrings
+import com.example.model.RpeRating
+import com.example.model.TempoPreset
+import com.example.services.MusicPlayerState
+import com.example.ui.components.ExerciseStudioViewport
+import com.example.ui.components.MatteCard
+import com.example.ui.components.PillChip
+import com.example.ui.components.PrimaryLimeButton
+import com.example.ui.components.SecondaryMatteButton
+import com.example.ui.components.WorkoutMusicMiniPlayer
 import com.example.ui.theme.LocalContiplinePalette
-import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExerciseDetailDialog(
-    exercise: RichExercise,
-    prefs: AppPreferences,
-    isFavorite: Boolean,
-    modelState: ModelAssetState,
-    parsedCatalog: ParsedMuscleCatalog?,
-    sceneViewFailedReason: String?,
-    onRetryDownload: () -> Unit,
-    onSceneViewError: (String) -> Unit,
-    onToggleFavorite: () -> Unit,
-    onStartSingle: () -> Unit,
-    onOpenAlternative: (String) -> Unit,
-    onClose: () -> Unit,
+fun OnDemandGeneratorDialog(
+    initialCategory: BodyPartCategory,
+    onGenerateAndStart: (BodyPartCategory, Int) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
-    val lang = prefs.language
-    val isAr = lang == AppLanguage.AR
-    val primaryColor = ContiplineThemes.muscleColor(exercise.primaryMuscleId)
-    var detailCameraResetToken by remember(exercise.id) { mutableIntStateOf(0) }
+    var selectedCategory by remember { mutableStateOf(initialCategory) }
+    var selectedMinutes by remember { mutableIntStateOf(15) }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-            GymPhotoBackdrop(motionIntensity = prefs.motionIntensity)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(exercise.localizedName(lang), style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onToggleFavorite) {
-                        Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = null, tint = if (isFavorite) palette.danger else palette.textPrimary)
-                    }
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.textPrimary)
-                    }
+    Dialog(onDismissRequest = onDismiss) {
+        MatteCard(highlightBorder = true, padding = 20.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.limeAccent)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("توليد تمرين جديد", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
                 }
-
-                // Original GitHub 3D human-muscle-rig preview highlighting target muscles
-                ContiplineCard(accentBorder = true, contentPadding = 8.dp) {
-                    val readyState = modelState as? ModelAssetState.Ready
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(280.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (readyState != null && sceneViewFailedReason == null) {
-                            SceneViewMuscleViewport(
-                                glbFilePath = readyState.assets.glbFilePath,
-                                parsedCatalog = parsedCatalog,
-                                slowMotionEnabled = false,
-                                primaryMuscleId = exercise.primaryMuscleId,
-                                secondaryMuscleIds = exercise.secondaryMuscleIds.toSet(),
-                                highlightIntensity = prefs.muscleHighlightIntensity,
-                                quality = GraphicsQuality.HIGH,
-                                cameraResetToken = detailCameraResetToken,
-                                orbitDistance = 2.95f,
-                                onMuscleTapped = {},
-                                onLoadError = onSceneViewError,
-                                modifier = Modifier.testTag("detail_3d_viewport"),
-                            )
-                            IconButton(
-                                onClick = { detailCameraResetToken += 1 },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .testTag("detail_reset_camera_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = strings["anatomy_reset_camera"],
-                                    tint = palette.textPrimary,
-                                )
-                            }
-                        } else {
-                            ModelDownloadCard(
-                                state = modelState,
-                                onRetry = onRetryDownload,
-                                sceneViewError = sceneViewFailedReason,
-                            )
-                        }
-                    }
-                    Text(
-                        text = strings["anatomy_original_3d_badge"] + " • " + strings["anatomy_drag_hint"],
-                        style = MaterialTheme.typography.labelSmall,
-                        color = primaryColor,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "إغلاق", tint = palette.textSecondary)
                 }
-
-                // Media / Video placeholder slot
-                ContiplineCard(contentPadding = 12.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.SmartDisplay, contentDescription = null, tint = palette.primaryAccent, modifier = Modifier.size(28.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(if (isAr) "مساحة فيديو / حركة التمرين" else "Exercise Demo Video Slot", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                            Text("Slot key: ${exercise.mediaSlotKey} • Tempo ${exercise.tempo} • Rest ${exercise.restSeconds}s", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                        }
-                    }
-                }
-
-                // Prescription summary
-                ContiplineCard {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        DetailStat(if (isAr) "المجموعات" else "Sets", "${exercise.defaultSets}")
-                        DetailStat(if (isAr) "التكرارات" else "Reps", exercise.defaultReps)
-                        DetailStat(if (isAr) "الراحة" else "Rest", "${exercise.restSeconds}s")
-                        DetailStat("Tempo", exercise.tempo)
-                    }
-                }
-
-                ContiplineCard {
-                    Text(if (isAr) "خطوات التنفيذ" else "Execution Steps", style = MaterialTheme.typography.titleMedium, color = palette.primaryAccent)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    exercise.localizedInstructions(lang).forEachIndexed { idx, step ->
-                        Text("${idx + 1}. $step", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, modifier = Modifier.padding(vertical = 2.dp))
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(if (isAr) "التنفس" else "Breathing", style = MaterialTheme.typography.labelLarge, color = palette.primaryAccent)
-                    Text(exercise.localizedBreathing(lang), style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-                }
-
-                ContiplineCard {
-                    Text(if (isAr) "أخطاء شائعة والسلامة" else "Common Mistakes & Safety", style = MaterialTheme.typography.titleMedium, color = palette.warning)
-                    exercise.localizedMistakes(lang).forEach { m ->
-                        Text("• $m", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(exercise.localizedSafety(lang), style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("${if (isAr) "التطور:" else "Progression:"} ${exercise.localizedProgression(lang)}", style = MaterialTheme.typography.labelMedium, color = palette.success)
-                }
-
-                if (exercise.alternativeIds.isNotEmpty()) {
-                    ContiplineCard {
-                        Text(if (isAr) "بدائل مقترحة" else "Alternative Swaps", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(exercise.alternativeIds) { altId ->
-                                val alt = ExerciseDatabase.findById(altId) ?: return@items
-                                SelectChip(alt.localizedName(lang), false) { onOpenAlternative(altId) }
-                            }
-                        }
-                    }
-                }
-
-                Button(
-                    onClick = onStartSingle,
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
-                    modifier = Modifier.fillMaxWidth().testTag("detail_start_exercise_button"),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isAr) "ابدأ هذا التمرين الآن" else "Log This Exercise Live")
-                }
-                Spacer(modifier = Modifier.height(20.dp))
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text("اختر المنطقة المستهدفة", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BodyPartCategory.entries.forEach { cat ->
+                    PillChip(cat.labelAr, selectedCategory == cat) { selectedCategory = cat }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text("اختر المدة (دقائق)", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 15, 20, 30, 40).forEach { min ->
+                    PillChip("$min د", selectedMinutes == min) { selectedMinutes = min }
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+            PrimaryLimeButton(
+                text = "أنشئ التمرين وابدأ الآن",
+                icon = Icons.Rounded.PlayArrow,
+                onClick = { onGenerateAndStart(selectedCategory, selectedMinutes) },
+                modifier = Modifier.testTag("ondemand_generate_confirm"),
+            )
         }
     }
 }
 
 @Composable
-private fun DetailStat(label: String, value: String) {
+fun ExerciseDetailDialog(
+    exercise: RichExercise,
+    isFavorite: Boolean,
+    modelState: ModelAssetState,
+    parsedCatalog: ParsedMuscleCatalog?,
+    sceneViewFailedReason: String?,
+    graphicsQuality: GraphicsQuality,
+    defaultTempo: TempoPreset,
+    showMuscleTensionDefault: Boolean,
+    onToggleMuscleTensionDefault: () -> Unit,
+    onRetryDownload: () -> Unit,
+    onSceneViewError: (String) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onStartSingle: () -> Unit,
+    onOpenSubstitute: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val palette = LocalContiplinePalette.current
+    val targetLabel = if (exercise.isTimed) "${exercise.defaultRepsOrSeconds} ثانية" else "${exercise.defaultRepsOrSeconds} تكرار"
+
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(exercise.nameAr, style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
+                    Text("${exercise.bodyPart.labelAr} • ${exercise.phaseRole.labelAr} • ${exercise.supportSurface.labelAr}", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, contentDescription = "مفضلة", tint = if (isFavorite) palette.signalOrange else palette.textPrimary)
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.Close, contentDescription = "إغلاق", tint = palette.textPrimary)
+                }
+            }
+
+            // Phase 2 Bright 3D Studio: Animated coach by default + GitHub GLB toggle + muscle tension & micro-tears
+            ExerciseStudioViewport(
+                exercise = exercise,
+                modelState = modelState,
+                parsedCatalog = parsedCatalog,
+                sceneViewFailedReason = sceneViewFailedReason,
+                graphicsQuality = graphicsQuality,
+                tempoSecondsPerRep = defaultTempo.secondsPerRep,
+                showMuscleTension = showMuscleTensionDefault,
+                onToggleMuscleTension = onToggleMuscleTensionDefault,
+                onRetryDownload = onRetryDownload,
+                onSceneViewError = onSceneViewError,
+                stageHeight = 296.dp,
+            )
+
+            MatteCard(padding = 14.dp) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    StatCell("المجموعات", "${exercise.defaultSets}")
+                    StatCell("الهدف", targetLabel)
+                    StatCell("الراحة", "${exercise.restSeconds} ث")
+                    StatCell("المستوى", exercise.difficulty.labelAr)
+                }
+            }
+
+            MatteCard(padding = 14.dp) {
+                Text("توجيه الأداء الصحيح", style = MaterialTheme.typography.titleMedium, color = palette.limeAccent)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(exercise.formCueAr, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("التنفس: ${exercise.breathingAr}", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            }
+
+            MatteCard(padding = 14.dp) {
+                Text("أخطاء شائعة وتنبيه السلامة", style = MaterialTheme.typography.titleMedium, color = palette.warning)
+                Spacer(modifier = Modifier.height(6.dp))
+                exercise.mistakesAr.forEach { m ->
+                    Text("• $m", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(exercise.safetyNoteAr, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                }
+            }
+
+            exercise.easierSubstituteId?.let { subId ->
+                ExerciseDatabase.findById(subId)?.let { sub ->
+                    SecondaryMatteButton(
+                        text = "بديل أسهل: ${sub.nameAr}",
+                        icon = Icons.Rounded.SwapHoriz,
+                        onClick = { onOpenSubstitute(sub.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            PrimaryLimeButton(
+                text = "ابدأ هذا التمرين الآن",
+                icon = Icons.Rounded.PlayArrow,
+                onClick = onStartSingle,
+                modifier = Modifier.testTag("detail_start_single_button"),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: String) {
     val palette = LocalContiplinePalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
         Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
     }
 }
 
 @Composable
-fun SimulatedAdDialog(
-    countdownSeconds: Int,
-    onSkip: () -> Unit,
-    onUpgrade: () -> Unit,
-) {
-    val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
-    Dialog(onDismissRequest = { if (countdownSeconds <= 0) onSkip() }) {
-        ContiplineCard(elevated = true, accentBorder = true, contentPadding = 20.dp) {
-            Text(strings["ad_placeholder_title"], style = MaterialTheme.typography.headlineSmall, color = palette.primaryAccent)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(strings["ad_placeholder_sub"], style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-            Spacer(modifier = Modifier.height(14.dp))
-            Surface(
-                color = palette.background.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, palette.metallicBorder),
-                modifier = Modifier.fillMaxWidth().height(92.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (countdownSeconds > 0) "PREVIEW AD • ${countdownSeconds}s" else "READY TO CONTINUE",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.textPrimary,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = onSkip,
-                    enabled = countdownSeconds <= 0,
-                    border = BorderStroke(1.dp, palette.metallicBorder),
-                    modifier = Modifier.weight(1f).testTag("skip_simulated_ad_button"),
-                ) {
-                    Text(if (countdownSeconds > 0) "${countdownSeconds}s" else strings["btn_skip_ad"])
-                }
-                Button(
-                    onClick = onUpgrade,
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
-                    modifier = Modifier.weight(1.3f),
-                ) {
-                    Text(strings["btn_remove_ads"], style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun LiveWorkoutSessionDialog(
-    session: ActiveWorkoutSession,
-    prefs: AppPreferences,
+fun ActiveWorkoutDialog(
+    state: ActiveWorkoutState,
+    modelState: ModelAssetState,
+    parsedCatalog: ParsedMuscleCatalog?,
+    sceneViewFailedReason: String?,
+    graphicsQuality: GraphicsQuality,
+    musicTracks: List<CustomMusicTrack>,
+    musicPlayerState: MusicPlayerState,
+    musicVolume: Float,
+    isMuted: Boolean,
+    sfxEnabled: Boolean,
+    hapticsEnabled: Boolean,
+    onRetryDownload: () -> Unit,
+    onSceneViewError: (String) -> Unit,
     onTogglePause: () -> Unit,
-    onSelectExercise: (Int) -> Unit,
-    onUpdateSet: (Int, Int, Int?, Float?, Float?, SetType?) -> Unit,
-    onToggleSetCompleted: (Int, Int) -> Unit,
-    onAddSet: (Int) -> Unit,
+    onSelectTempo: (TempoPreset) -> Unit,
+    onToggleMuscleTension: () -> Unit,
+    onCompleteCurrentSet: () -> Unit,
     onSkipRest: () -> Unit,
-    onFinish: () -> Unit,
+    onSwapEasier: () -> Unit,
+    onFinishWithRpe: (RpeRating) -> Unit,
     onCancel: () -> Unit,
+    onMusicPlayPause: () -> Unit,
+    onMusicNext: () -> Unit,
+    onMusicPrevious: () -> Unit,
+    onMusicToggleRepeat: () -> Unit,
+    onMusicToggleShuffle: () -> Unit,
+    onToggleMute: () -> Unit,
+    onMusicVolumeChange: (Float) -> Unit,
+    onToggleSfx: () -> Unit,
+    onToggleHaptics: () -> Unit,
 ) {
     val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
-    val lang = prefs.language
-    val isImperial = prefs.unitSystem == UnitSystem.IMPERIAL
-    val totalSets = session.exercises.sumOf { it.sets.size }.coerceAtLeast(1)
-    val doneSets = session.exercises.sumOf { log -> log.sets.count { it.completed } }
-    val currentExLog = session.exercises.getOrNull(session.currentExerciseIndex) ?: return
-    val currentMeta = ExerciseDatabase.findById(currentExLog.exerciseId) ?: return
+    val currentLog = state.exercises.getOrNull(state.currentExerciseIndex) ?: return
+    val ex = ExerciseDatabase.findById(currentLog.item.exerciseId) ?: return
+    val completedSets = currentLog.sets.count { it.completed }
+    val totalSets = currentLog.sets.size
+    val allExercisesDone = state.exercises.all { log -> log.sets.all { it.completed } }
+    var showRpeFinish by remember { mutableStateOf(false) }
+
+    val minutes = state.elapsedSeconds / 60
+    val seconds = state.elapsedSeconds % 60
+    val timeStr = String.format(java.util.Locale.US, "%02d:%02d", minutes, seconds)
+    val targetStr = if (ex.isTimed) "${currentLog.item.targetValue} ثانية" else "${currentLog.item.targetValue} تكرار"
 
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-            GymPhotoBackdrop(motionIntensity = prefs.motionIntensity)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Top Bar
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onCancel) {
+                    Icon(Icons.Rounded.Close, contentDescription = "إنهاء", tint = palette.textSecondary)
+                }
+                Text(timeStr, style = MaterialTheme.typography.headlineSmall, color = palette.limeAccent)
+                IconButton(onClick = onTogglePause) {
+                    Icon(if (state.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = "إيقاف مؤقت", tint = palette.textPrimary)
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { (state.currentExerciseIndex + 1).toFloat() / state.exercises.size.coerceAtLeast(1) },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                color = palette.limeAccent,
+                trackColor = palette.groupedRowSurface,
+            )
+
+            // Scrollable middle section: 3D Bright Studio + Current Exercise Info
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(16.dp),
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(session.title, style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-                        Text(
-                            text = "${formatSeconds(session.elapsedSeconds)} • $doneSets/$totalSets sets",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.primaryAccent,
-                        )
-                    }
-                    IconButton(onClick = onTogglePause) {
-                        Icon(if (session.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = null, tint = palette.textPrimary)
-                    }
-                    IconButton(onClick = onCancel) {
-                        Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.danger)
-                    }
-                }
-                LinearProgressIndicator(
-                    progress = { doneSets.toFloat() / totalSets },
-                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                    color = palette.primaryAccent,
-                    trackColor = palette.metallicBorder.copy(alpha = 0.4f),
+                ExerciseStudioViewport(
+                    exercise = ex,
+                    modelState = modelState,
+                    parsedCatalog = parsedCatalog,
+                    sceneViewFailedReason = sceneViewFailedReason,
+                    graphicsQuality = graphicsQuality,
+                    tempoSecondsPerRep = state.tempo.secondsPerRep,
+                    showMuscleTension = state.showMuscleTension,
+                    onToggleMuscleTension = onToggleMuscleTension,
+                    onRetryDownload = onRetryDownload,
+                    onSceneViewError = onSceneViewError,
+                    stageHeight = 232.dp,
+                    externalIsPlaying = !state.isPaused && state.restSecondsRemaining == 0,
                 )
 
-                // Rest countdown banner
-                if (session.restSecondsRemaining > 0) {
-                    ContiplineCard(accentBorder = true, contentPadding = 10.dp) {
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Timer, contentDescription = null, tint = palette.primaryAccent)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("REST • ${formatSeconds(session.restSecondsRemaining)}", style = MaterialTheme.typography.titleLarge, color = palette.primaryAccent)
-                            }
-                            OutlinedButton(onClick = onSkipRest, border = BorderStroke(1.dp, palette.metallicBorder)) {
-                                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text("Skip")
-                            }
+                // Current Exercise Card
+                MatteCard(highlightBorder = state.restSecondsRemaining == 0, padding = 14.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("تمرين ${state.currentExerciseIndex + 1} من ${state.exercises.size}", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                        Surface(color = palette.signalOrange.copy(alpha = 0.16f), shape = RoundedCornerShape(999.dp)) {
+                            Text(
+                                text = WorkoutGenerator.muscleNameAr(ex.primaryMuscleId),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.signalOrange,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(ex.nameAr, style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(ex.formCueAr, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text("المجموعة", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text("${(completedSets + 1).coerceAtMost(totalSets)} / $totalSets", style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("الهدف", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text(targetStr, style = MaterialTheme.typography.headlineMedium, color = palette.limeAccent)
                         }
                     }
                 }
 
-                // Exercise tabs
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(session.exercises) { idx, log ->
-                        val meta = ExerciseDatabase.findById(log.exerciseId)
-                        SelectChip(meta?.localizedName(lang) ?: log.exerciseId, idx == session.currentExerciseIndex) {
-                            onSelectExercise(idx)
+                // Tempo selector row
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TempoPreset.entries.forEach { t ->
+                        PillChip(t.labelAr, state.tempo == t, modifier = Modifier.weight(1f)) { onSelectTempo(t) }
+                    }
+                }
+
+                // Rest Timer Card
+                if (state.restSecondsRemaining > 0) {
+                    MatteCard(padding = 14.dp) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("فترة راحة", style = MaterialTheme.typography.labelLarge, color = palette.warning)
+                                Text("${state.restSecondsRemaining} ثانية", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
+                            }
+                            SecondaryMatteButton("تخطّي الراحة", icon = Icons.Rounded.SkipNext, onClick = onSkipRest)
                         }
                     }
                 }
 
-                // Current exercise header
-                ContiplineCard(contentPadding = 12.dp) {
-                    Text(currentMeta.localizedName(lang), style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
-                    Text(
-                        "${MuscleCatalog.findById(currentMeta.primaryMuscleId)?.englishHint ?: ""} • Target ${currentMeta.defaultReps} • Tempo ${currentMeta.tempo}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.primaryAccent,
+                if (ex.easierSubstituteId != null) {
+                    SecondaryMatteButton(
+                        text = "بديل أسهل وآمن للمفاصل",
+                        icon = Icons.Rounded.SwapHoriz,
+                        onClick = onSwapEasier,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
-                // Sets table
-                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(currentExLog.sets) { sIdx, set ->
-                        val displayWeight = if (isImperial) (set.weightKg * 2.20462f).roundToInt() else set.weightKg.roundToInt()
-                        val unitLabel = if (isImperial) "lb" else "kg"
-                        ContiplineCard(accentBorder = set.completed, contentPadding = 10.dp) {
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Surface(
-                                    color = palette.primaryAccent.copy(alpha = 0.22f),
-                                    shape = RoundedCornerShape(6.dp),
-                                    modifier = Modifier.clickable {
-                                        val types = SetType.entries
-                                        val next = types[(types.indexOf(set.setType) + 1) % types.size]
-                                        onUpdateSet(session.currentExerciseIndex, sIdx, null, null, null, next)
-                                    },
-                                ) {
-                                    Text("${sIdx + 1} ${set.setType.shortLabel}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.primaryAccent, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
-                                }
+                // Embedded workout mini music player + SFX / Haptics controls
+                WorkoutMusicMiniPlayer(
+                    tracks = musicTracks,
+                    playerState = musicPlayerState,
+                    musicVolume = musicVolume,
+                    isMuted = isMuted,
+                    sfxEnabled = sfxEnabled,
+                    hapticsEnabled = hapticsEnabled,
+                    onPlayPause = onMusicPlayPause,
+                    onNext = onMusicNext,
+                    onPrevious = onMusicPrevious,
+                    onToggleRepeat = onMusicToggleRepeat,
+                    onToggleShuffle = onMusicToggleShuffle,
+                    onToggleMute = onToggleMute,
+                    onVolumeChange = onMusicVolumeChange,
+                    onToggleSfx = onToggleSfx,
+                    onToggleHaptics = onToggleHaptics,
+                )
+            }
 
-                                // Weight stepper
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = {
-                                        onUpdateSet(session.currentExerciseIndex, sIdx, null, (set.weightKg - 2.5f).coerceAtLeast(0f), null, null)
-                                    }) { Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.textSecondary) }
-                                    Text("$displayWeight$unitLabel", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
-                                    IconButton(onClick = {
-                                        onUpdateSet(session.currentExerciseIndex, sIdx, null, set.weightKg + 2.5f, null, null)
-                                    }) { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.primaryAccent) }
-                                }
-
-                                // Reps stepper
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = {
-                                        onUpdateSet(session.currentExerciseIndex, sIdx, (set.reps - 1).coerceAtLeast(1), null, null, null)
-                                    }) { Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.textSecondary) }
-                                    Text("${set.reps}r", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
-                                    IconButton(onClick = {
-                                        onUpdateSet(session.currentExerciseIndex, sIdx, set.reps + 1, null, null, null)
-                                    }) { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.primaryAccent) }
-                                }
-
-                                // Complete checkbox button
-                                Surface(
-                                    color = if (set.completed) palette.success else palette.surfaceElevated,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, if (set.completed) palette.success else palette.metallicBorder),
-                                    modifier = Modifier.clickable { onToggleSetCompleted(session.currentExerciseIndex, sIdx) }.testTag("complete_set_${sIdx}"),
-                                ) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = if (set.completed) Color(0xFF0E1D14) else palette.textSecondary, modifier = Modifier.padding(10.dp).size(18.dp))
-                                }
+            if (allExercisesDone || showRpeFinish) {
+                MatteCard(highlightBorder = true, padding = 14.dp) {
+                    Text("كيف كان مستوى صعوبة الجلسة؟", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text("نستخدم تقييمك لضبط التدرّج التلقائي للجلسة القادمة.", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RpeRating.entries.forEach { rpe ->
+                            PillChip(rpe.labelAr, false, modifier = Modifier.weight(1f).testTag("rpe_${rpe.name.lowercase()}")) {
+                                onFinishWithRpe(rpe)
                             }
                         }
                     }
-                    item {
-                        OutlinedButton(onClick = { onAddSet(session.currentExerciseIndex) }, border = BorderStroke(1.dp, palette.metallicBorder), modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Set")
-                        }
-                    }
                 }
-
-                Button(
-                    onClick = onFinish,
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.success),
-                    modifier = Modifier.fillMaxWidth().testTag("finish_workout_button"),
-                ) {
-                    Text(strings["btn_finish_workout"], color = Color(0xFF0C1A12))
+            } else {
+                PrimaryLimeButton(
+                    text = if (state.restSecondsRemaining > 0) "تخطّي الراحة والمتابعة" else "إنهاء المجموعة",
+                    icon = Icons.Rounded.CheckCircle,
+                    onClick = { if (state.restSecondsRemaining > 0) onSkipRest() else onCompleteCurrentSet() },
+                    modifier = Modifier.testTag("active_complete_set_button"),
+                )
+                TextButton(onClick = { showRpeFinish = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("إنهاء الجلسة الآن وحفظ التقدم", color = palette.textSecondary)
                 }
             }
         }
@@ -475,61 +453,48 @@ fun LiveWorkoutSessionDialog(
 }
 
 @Composable
-fun RoutineBuilderDialog(
-    lang: AppLanguage,
-    onSave: (String, List<String>) -> Unit,
-    onClose: () -> Unit,
+fun PreWorkoutAdDialog(
+    countdownSeconds: Int,
+    onSkip: () -> Unit,
 ) {
     val palette = LocalContiplinePalette.current
-    var name by remember { mutableStateOf("") }
-    var selectedIds by remember { mutableStateOf(setOf("bench_press", "barbell_row", "barbell_squat")) }
-
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-            Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (lang == AppLanguage.AR) "بناء روتين مخصص" else "Build Custom Routine", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
-                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.textPrimary) }
-                }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(if (lang == AppLanguage.AR) "اسم الروتين" else "Routine Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(ExerciseDatabase.all, key = { it.id }) { ex ->
-                        val checked = ex.id in selectedIds
-                        ContiplineCard(
-                            modifier = Modifier.clickable {
-                                selectedIds = if (checked) selectedIds - ex.id else selectedIds + ex.id
-                            },
-                            contentPadding = 8.dp,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = checked, onCheckedChange = {
-                                    selectedIds = if (it) selectedIds + ex.id else selectedIds - ex.id
-                                })
-                                Text(ex.localizedName(lang), style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-                            }
-                        }
-                    }
-                }
-                Button(
-                    onClick = { onSave(name.ifBlank { "My Routine" }, selectedIds.toList()) },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (lang == AppLanguage.AR) "حفظ الروتين (${selectedIds.size})" else "Save Routine (${selectedIds.size})")
-                }
-            }
+    Dialog(onDismissRequest = { if (countdownSeconds <= 0) onSkip() }) {
+        MatteCard(highlightBorder = true, padding = 20.dp) {
+            Text("إعلان تجريبي قبل التمرين", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("وضع الاختبار مفعّل — لا يوجد SDK إعلانات حقيقي للحفاظ على توافق التطبيق.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            Spacer(modifier = Modifier.height(14.dp))
+            PrimaryLimeButton(
+                text = if (countdownSeconds > 0) "تخطي وابدأ التمرين (${countdownSeconds}ث)" else "ابدأ التمرين الآن",
+                onClick = onSkip,
+                enabled = countdownSeconds <= 0,
+            )
         }
     }
 }
 
-private fun formatSeconds(total: Int): String {
-    val m = total / 60
-    val s = total % 60
-    return String.format(java.util.Locale.US, "%02d:%02d", m, s)
+@Composable
+fun AboutContiplineDialog(onClose: () -> Unit) {
+    val palette = LocalContiplinePalette.current
+    Dialog(onDismissRequest = onClose) {
+        MatteCard(padding = 20.dp) {
+            Text("Contipline", style = MaterialTheme.typography.headlineSmall, color = palette.limeAccent)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("الإصدار ${AppConfig.APP_VERSION}", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "تطبيق تدريب منزلي بوزن الجسم فقط بدون معدات وبدون إنترنت بعد أول تحميل لمجسم العضلات. تُحفظ جميع بياناتك وسجلاتك محلياً على جهازك بالكامل.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "ترخيص المجسم ثلاثي الأبعاد: human-muscle-rig (CC BY 4.0) — Robin Neubauer & BodyParts3D\nالمصدر: ${ModelRepository.MODEL_DOWNLOAD_URL}",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            PrimaryLimeButton(text = "إغلاق", onClick = onClose)
+        }
+    }
 }

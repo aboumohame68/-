@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,13 +20,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -35,37 +34,31 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ExerciseDatabase
-import com.example.locales.AppLanguage
 import com.example.model.MainTab
 import com.example.ui.ContiplineViewModel
-import com.example.ui.components.AudioPlayerDrawerSheet
-import com.example.ui.components.ContiplineCard
-import com.example.ui.components.GymPhotoBackdrop
-import com.example.ui.components.PersistentAudioMiniPlayer
-import com.example.ui.screens.AboutLicensesDialog
-import com.example.ui.screens.AnatomyScreen
+import com.example.ui.components.MatteCard
+import com.example.ui.components.PrimaryLimeButton
+import com.example.ui.screens.AboutContiplineDialog
+import com.example.ui.screens.ActiveWorkoutDialog
 import com.example.ui.screens.ExerciseDetailDialog
 import com.example.ui.screens.HomeDashboardScreen
-import com.example.ui.screens.LiveWorkoutSessionDialog
+import com.example.ui.screens.OnDemandGeneratorDialog
 import com.example.ui.screens.OnboardingWizardScreen
+import com.example.ui.screens.PreWorkoutAdDialog
 import com.example.ui.screens.ProgressScreen
-import com.example.ui.screens.RoutineBuilderDialog
 import com.example.ui.screens.SettingsStudioScreen
-import com.example.ui.screens.SimulatedAdDialog
-import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.TrainLibraryScreen
-import com.example.ui.screens.UpgradeCheckoutDialog
+import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.ContiplineTheme
 import com.example.ui.theme.LocalContiplinePalette
 
@@ -82,28 +75,27 @@ class MainActivity : ComponentActivity() {
             val snackbarHostState = remember { SnackbarHostState() }
 
             LaunchedEffect(uiState.toastMessage) {
-                val message = uiState.toastMessage ?: return@LaunchedEffect
-                snackbarHostState.showSnackbar(message)
+                val msg = uiState.toastMessage ?: return@LaunchedEffect
+                snackbarHostState.showSnackbar(msg)
                 viewModel.consumeToast()
             }
 
-            ContiplineTheme(prefs = uiState.snapshot.prefs, strings = uiState.strings) {
+            ContiplineTheme(themeMode = uiState.snapshot.prefs.themeMode) {
                 val palette = LocalContiplinePalette.current
-                val strings = uiState.strings
                 val prefs = uiState.snapshot.prefs
-                val isAr = prefs.language == AppLanguage.AR
 
                 when {
-                    uiState.showSplash -> SplashScreen(
-                        motionIntensity = prefs.motionIntensity,
-                        onContinue = viewModel::dismissSplash,
+                    uiState.isLoading -> Box(modifier = Modifier.fillMaxSize().background(palette.background))
+
+                    uiState.showWelcome -> WelcomeScreen(
+                        authNotice = uiState.authNotice,
+                        onContinueGoogle = viewModel::continueWithGoogle,
+                        onContinueLocal = viewModel::continueAsLocalGuest,
                     )
 
                     !uiState.snapshot.profile.onboardingCompleted -> OnboardingWizardScreen(
                         initialProfile = uiState.snapshot.profile,
-                        language = prefs.language,
-                        motionIntensity = prefs.motionIntensity,
-                        onSwitchLanguage = viewModel::setLanguage,
+                        initialPrefs = prefs,
                         onComplete = viewModel::completeOnboarding,
                     )
 
@@ -112,164 +104,104 @@ class MainActivity : ComponentActivity() {
                         containerColor = palette.background,
                         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                         bottomBar = {
-                            NavigationBar(
-                                containerColor = palette.surfaceElevated.copy(alpha = 0.96f),
-                                windowInsets = WindowInsets.navigationBars,
-                            ) {
-                                val navItems = listOf(
-                                    Triple(MainTab.HOME, Icons.Rounded.Home, strings["nav_home"]),
-                                    Triple(MainTab.TRAIN, Icons.Rounded.FitnessCenter, strings["nav_train"]),
-                                    Triple(MainTab.ANATOMY, Icons.Rounded.AccessibilityNew, strings["nav_anatomy"]),
-                                    Triple(MainTab.PROGRESS, Icons.Rounded.ShowChart, strings["nav_progress"]),
-                                    Triple(MainTab.SETTINGS, Icons.Rounded.Tune, strings["nav_settings"]),
-                                )
-                                navItems.forEach { (tab, icon, label) ->
-                                    NavigationBarItem(
-                                        selected = uiState.activeTab == tab,
-                                        onClick = { viewModel.selectTab(tab) },
-                                        icon = { Icon(icon, contentDescription = label) },
-                                        label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = palette.primaryAccent,
-                                            selectedTextColor = palette.primaryAccent,
-                                            indicatorColor = palette.primaryAccent.copy(alpha = 0.20f),
-                                            unselectedIconColor = palette.textSecondary,
-                                            unselectedTextColor = palette.textSecondary,
-                                        ),
-                                        modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                            Column {
+                                HorizontalDivider(color = palette.divider, thickness = 1.dp)
+                                // Strictly 4 clean native tabs — Anatomy tab completely removed.
+                                NavigationBar(
+                                    containerColor = palette.cardSurface,
+                                    tonalElevation = 0.dp,
+                                    windowInsets = WindowInsets.navigationBars,
+                                ) {
+                                    val tabs = listOf(
+                                        Triple(MainTab.HOME, Icons.Rounded.Home, "الرئيسية"),
+                                        Triple(MainTab.TRAIN, Icons.Rounded.FitnessCenter, "التمارين"),
+                                        Triple(MainTab.PROGRESS, Icons.Rounded.ShowChart, "التقدم"),
+                                        Triple(MainTab.SETTINGS, Icons.Rounded.Settings, "الإعدادات"),
                                     )
+                                    tabs.forEach { (tab, icon, label) ->
+                                        NavigationBarItem(
+                                            selected = uiState.activeTab == tab,
+                                            onClick = { viewModel.selectTab(tab) },
+                                            icon = { Icon(icon, contentDescription = label) },
+                                            label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = palette.textOnAccent,
+                                                selectedTextColor = palette.limeAccent,
+                                                indicatorColor = palette.limeAccent,
+                                                unselectedIconColor = palette.textSecondary,
+                                                unselectedTextColor = palette.textSecondary,
+                                            ),
+                                            modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                                        )
+                                    }
                                 }
                             }
                         },
                     ) { innerPadding ->
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            // Imposing cinematic gym photography backdrop across entire app
-                            GymPhotoBackdrop(
-                                useHeroPhoto = false,
-                                motionIntensity = prefs.motionIntensity,
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(palette.background)
+                                .windowInsetsPadding(WindowInsets.statusBars)
+                                .padding(bottom = innerPadding.calculateBottomPadding()),
+                        ) {
+                            when (uiState.activeTab) {
+                                MainTab.HOME -> HomeDashboardScreen(
+                                    uiState = uiState,
+                                    onStartTodayWorkout = viewModel::startTodayWorkout,
+                                    onRegenerateToday = viewModel::regenerateTodayWorkout,
+                                    onOpenOnDemandGenerator = { cat -> viewModel.openOnDemandGenerator(cat) },
+                                    onOpenExercise = viewModel::openExerciseDetail,
+                                )
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .windowInsetsPadding(WindowInsets.statusBars)
-                                    .padding(bottom = innerPadding.calculateBottomPadding()),
-                            ) {
-                                when (uiState.activeTab) {
-                                    MainTab.HOME -> HomeDashboardScreen(
-                                        uiState = uiState,
-                                        onStartTodayWorkout = { viewModel.startWorkoutFromProgramDay(uiState.todayProgramDay) },
-                                        onSelectProgramLength = viewModel::selectProgramLength,
-                                        onSubmitCheckIn = viewModel::submitDailyCheckIn,
-                                        onRescheduleMissed = viewModel::rescheduleMissedSession,
-                                        onToggleMissedPreview = viewModel::triggerMissedSessionPreview,
-                                        onAddWater = viewModel::addWaterCup,
-                                        onOpenExercise = viewModel::openExerciseDetail,
-                                        onOpenUpgrade = { viewModel.setShowUpgradeSheet(true) },
-                                    )
+                                MainTab.TRAIN -> TrainLibraryScreen(
+                                    uiState = uiState,
+                                    onSearchChange = viewModel::updateSearchQuery,
+                                    onSelectCategory = viewModel::selectCategory,
+                                    onToggleFavoritesOnly = viewModel::toggleFavoritesOnly,
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    onOpenExercise = viewModel::openExerciseDetail,
+                                )
 
-                                    MainTab.TRAIN -> TrainLibraryScreen(
-                                        uiState = uiState,
-                                        onSearchChange = viewModel::updateSearchQuery,
-                                        onSelectDiscipline = viewModel::setDisciplineFilter,
-                                        onSelectMuscle = viewModel::setMuscleFilter,
-                                        onSelectEquipment = viewModel::setEquipmentFilter,
-                                        onSelectDifficulty = viewModel::setDifficultyFilter,
-                                        onToggleFavoritesOnly = viewModel::toggleFavoritesOnly,
-                                        onToggleFavorite = viewModel::toggleFavorite,
-                                        onOpenExercise = viewModel::openExerciseDetail,
-                                        onOpenRoutineBuilder = { viewModel.setShowRoutineBuilder(true) },
-                                        onStartRoutine = { rt -> viewModel.startWorkoutSession(rt.name, rt.exerciseIds) },
-                                        onDuplicateRoutine = viewModel::duplicateRoutine,
-                                    )
+                                MainTab.PROGRESS -> ProgressScreen(uiState = uiState)
 
-                                    MainTab.ANATOMY -> AnatomyScreen(
-                                        uiState = uiState,
-                                        onSelectMuscle = viewModel::selectAnatomyMuscle,
-                                        onToggleSlowMotion = viewModel::toggleSlowMotion,
-                                        onResetCamera = viewModel::resetCamera,
-                                        onRetryDownload = viewModel::retryDownload,
-                                        onSceneViewError = viewModel::reportSceneViewFailure,
-                                        onJumpToExercises = viewModel::openExerciseFromAnatomy,
-                                    )
-
-                                    MainTab.PROGRESS -> ProgressScreen(
-                                        uiState = uiState,
-                                        onAddWater = viewModel::addWaterCup,
-                                        onLogQuickMeal = viewModel::logQuickMeal,
-                                        onUpdateSleep = viewModel::updateSleepHours,
-                                        onToggleSupplement = viewModel::toggleSupplement,
-                                        onLogWeight = viewModel::logBodyWeight,
-                                        onAddPhotoStub = viewModel::addProgressPhotoStub,
-                                    )
-
-                                    MainTab.SETTINGS -> SettingsStudioScreen(
-                                        uiState = uiState,
-                                        onSetLanguage = viewModel::setLanguage,
-                                        onSetTheme = viewModel::setThemePreset,
-                                        onSetCustomAccent = viewModel::setCustomAccent,
-                                        onSetCardStyle = viewModel::setCardStyle,
-                                        onSetDensity = viewModel::setDensity,
-                                        onSetFontScale = viewModel::setFontScale,
-                                        onSetMotion = viewModel::setMotionIntensity,
-                                        onSetUnits = viewModel::setUnitSystem,
-                                        onSetHighlightIntensity = viewModel::setMuscleHighlightIntensity,
-                                        onSetReminder = viewModel::setReminderToggle,
-                                        onOpenProfileEditor = { viewModel.setShowProfileEditor(true) },
-                                        onOpenUpgrade = { viewModel.setShowUpgradeSheet(true) },
-                                        onOpenAbout = { viewModel.setShowAboutSheet(true) },
-                                        onExportBackup = viewModel::exportBackup,
-                                        onImportBackup = viewModel::importBackup,
-                                        onResetData = viewModel::resetAllData,
-                                    )
-                                }
-
-                                // Persistent Motivational Audio Mini-Player docked above BottomNav
-                                PersistentAudioMiniPlayer(
-                                    channel = viewModel.currentAudioChannel(),
-                                    language = prefs.language,
-                                    isPlaying = uiState.isAudioPlaying,
-                                    isMuted = prefs.isMuted,
-                                    progress = uiState.audioTrackProgress,
-                                    onTogglePlay = viewModel::toggleAudioPlayPause,
-                                    onPrev = viewModel::prevTrack,
-                                    onNext = viewModel::nextTrack,
-                                    onToggleMute = viewModel::toggleMute,
-                                    onOpenDrawer = { viewModel.setShowAudioDrawer(true) },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = 8.dp),
+                                MainTab.SETTINGS -> SettingsStudioScreen(
+                                    uiState = uiState,
+                                    onEditProfile = { viewModel.setShowProfileEditor(true) },
+                                    onLinkGoogle = viewModel::linkGoogleFromSettings,
+                                    onSetDefaultRest = viewModel::setDefaultRest,
+                                    onToggleAutoAdvance = viewModel::toggleAutoAdvance,
+                                    onToggleMuscleTensionDefault = viewModel::toggleMuscleTensionDefault,
+                                    onSetDefaultCamera = viewModel::setDefaultCamera,
+                                    onSetMusicVolume = viewModel::setMusicVolume,
+                                    onToggleMute = viewModel::setMuted,
+                                    onToggleSfx = viewModel::toggleSfx,
+                                    onToggleMetronome = viewModel::toggleMetronome,
+                                    onToggleHaptics = viewModel::toggleHaptics,
+                                    onImportMusicUris = viewModel::importMusicUris,
+                                    onPlayTrack = viewModel::playOrToggleTrack,
+                                    onDeleteTrack = viewModel::deleteMusicTrack,
+                                    onToggleRepeat = viewModel::toggleMusicRepeat,
+                                    onToggleShuffle = viewModel::toggleMusicShuffle,
+                                    onSetGraphicsQuality = viewModel::setGraphicsQuality,
+                                    onSetThemeMode = viewModel::setThemeMode,
+                                    onExportBackup = viewModel::exportBackup,
+                                    onImportBackup = viewModel::importBackup,
+                                    onResetProgress = viewModel::resetProgressOnly,
+                                    onOpenAbout = { viewModel.setShowAboutDialog(true) },
                                 )
                             }
                         }
                     }
                 }
 
-                // --- Modals & Overlays ---
+                // --- Modals ---
 
-                if (uiState.showAudioDrawer) {
-                    AudioPlayerDrawerSheet(
-                        channels = viewModel.audioService.channels,
-                        currentIndex = uiState.currentChannelIndex,
-                        language = prefs.language,
-                        isPlaying = uiState.isAudioPlaying,
-                        volume = prefs.audioVolume,
-                        loop = prefs.audioLoop,
-                        autoDuck = prefs.autoDuckAudio,
-                        onSelectChannel = viewModel::selectAudioChannel,
-                        onTogglePlay = viewModel::toggleAudioPlayPause,
-                        onVolumeChange = viewModel::setAudioVolume,
-                        onToggleLoop = viewModel::toggleAudioLoop,
-                        onToggleAutoDuck = viewModel::toggleAutoDuck,
-                        onDismiss = { viewModel.setShowAudioDrawer(false) },
-                    )
-                }
-
-                uiState.pendingAdExerciseId?.let {
-                    SimulatedAdDialog(
-                        countdownSeconds = uiState.adCountdownSeconds,
-                        onSkip = viewModel::skipSimulatedAd,
-                        onUpgrade = viewModel::closeSimulatedAdAndUpgrade,
+                uiState.onDemandInitialCategory?.let { initCat ->
+                    OnDemandGeneratorDialog(
+                        initialCategory = initCat,
+                        onGenerateAndStart = viewModel::generateAndStartOnDemand,
+                        onDismiss = { viewModel.openOnDemandGenerator(null) },
                     )
                 }
 
@@ -277,111 +209,100 @@ class MainActivity : ComponentActivity() {
                     ExerciseDatabase.findById(id)?.let { ex ->
                         ExerciseDetailDialog(
                             exercise = ex,
-                            prefs = prefs,
                             isFavorite = id in uiState.snapshot.favorites,
                             modelState = uiState.modelState,
                             parsedCatalog = uiState.parsedCatalog,
                             sceneViewFailedReason = uiState.sceneViewFailedReason,
+                            graphicsQuality = prefs.graphicsQuality,
+                            defaultTempo = prefs.defaultTempo,
+                            showMuscleTensionDefault = prefs.showMuscleTensionOverlay,
+                            onToggleMuscleTensionDefault = {
+                                viewModel.toggleMuscleTensionDefault(!prefs.showMuscleTensionOverlay)
+                            },
                             onRetryDownload = viewModel::retryDownload,
                             onSceneViewError = viewModel::reportSceneViewFailure,
                             onToggleFavorite = { viewModel.toggleFavorite(id) },
                             onStartSingle = { viewModel.startSingleExercise(id) },
-                            onOpenAlternative = viewModel::openExerciseDetail,
+                            onOpenSubstitute = viewModel::openExerciseDetail,
                             onClose = viewModel::closeExerciseDetail,
                         )
                     }
                 }
 
-                uiState.activeSession?.let { session ->
-                    LiveWorkoutSessionDialog(
-                        session = session,
-                        prefs = prefs,
-                        onTogglePause = viewModel::toggleWorkoutPause,
-                        onSelectExercise = viewModel::selectSessionExercise,
-                        onUpdateSet = viewModel::updateSet,
-                        onToggleSetCompleted = viewModel::toggleSetCompleted,
-                        onAddSet = viewModel::addSetToExercise,
-                        onSkipRest = viewModel::skipRestTimer,
-                        onFinish = viewModel::finishWorkoutSession,
-                        onCancel = viewModel::cancelWorkoutSession,
+                uiState.pendingAdSession?.let {
+                    PreWorkoutAdDialog(
+                        countdownSeconds = uiState.adCountdownSeconds,
+                        onSkip = viewModel::skipPreWorkoutAdAndStart,
                     )
                 }
 
-                if (uiState.showRoutineBuilder) {
-                    RoutineBuilderDialog(
-                        lang = prefs.language,
-                        onSave = viewModel::saveCustomRoutine,
-                        onClose = { viewModel.setShowRoutineBuilder(false) },
+                uiState.activeWorkout?.let { sessionState ->
+                    ActiveWorkoutDialog(
+                        state = sessionState,
+                        modelState = uiState.modelState,
+                        parsedCatalog = uiState.parsedCatalog,
+                        sceneViewFailedReason = uiState.sceneViewFailedReason,
+                        graphicsQuality = prefs.graphicsQuality,
+                        musicTracks = uiState.snapshot.customTracks,
+                        musicPlayerState = uiState.musicPlayerState,
+                        musicVolume = prefs.musicVolume,
+                        isMuted = prefs.isMuted,
+                        sfxEnabled = prefs.soundSfxEnabled,
+                        hapticsEnabled = prefs.hapticsEnabled,
+                        onRetryDownload = viewModel::retryDownload,
+                        onSceneViewError = viewModel::reportSceneViewFailure,
+                        onTogglePause = viewModel::toggleWorkoutPause,
+                        onSelectTempo = viewModel::selectWorkoutTempo,
+                        onToggleMuscleTension = viewModel::toggleWorkoutMuscleTension,
+                        onCompleteCurrentSet = viewModel::completeCurrentSet,
+                        onSkipRest = viewModel::skipRestTimer,
+                        onSwapEasier = viewModel::swapCurrentExerciseEasier,
+                        onFinishWithRpe = viewModel::finishWorkoutWithRpe,
+                        onCancel = viewModel::cancelActiveWorkout,
+                        onMusicPlayPause = viewModel::toggleMusicPlayPause,
+                        onMusicNext = viewModel::playNextTrack,
+                        onMusicPrevious = viewModel::playPreviousTrack,
+                        onMusicToggleRepeat = viewModel::toggleMusicRepeat,
+                        onMusicToggleShuffle = viewModel::toggleMusicShuffle,
+                        onToggleMute = viewModel::toggleMute,
+                        onMusicVolumeChange = viewModel::setMusicVolume,
+                        onToggleSfx = { viewModel.toggleSfx(!prefs.soundSfxEnabled) },
+                        onToggleHaptics = { viewModel.toggleHaptics(!prefs.hapticsEnabled) },
                     )
                 }
 
                 if (uiState.showProfileEditor) {
-                    Dialog(onDismissRequest = { viewModel.setShowProfileEditor(false) }) {
+                    Dialog(
+                        onDismissRequest = { viewModel.setShowProfileEditor(false) },
+                        properties = DialogProperties(usePlatformDefaultWidth = false),
+                    ) {
                         OnboardingWizardScreen(
                             initialProfile = uiState.snapshot.profile,
-                            language = prefs.language,
-                            motionIntensity = prefs.motionIntensity,
+                            initialPrefs = prefs,
                             isEditingExisting = true,
                             onCancel = { viewModel.setShowProfileEditor(false) },
-                            onSwitchLanguage = viewModel::setLanguage,
-                            onComplete = { profile, _ -> viewModel.updateProfile(profile) },
+                            onComplete = viewModel::completeOnboarding,
                         )
                     }
                 }
 
-                if (uiState.showUpgradeSheet) {
-                    UpgradeCheckoutDialog(
-                        isAdFree = prefs.isAdFree,
-                        isAr = isAr,
-                        onPurchase = viewModel::purchaseRemoveAdsStub,
-                        onToggleDevAdFree = viewModel::toggleDevAdFree,
-                        onClose = { viewModel.setShowUpgradeSheet(false) },
-                    )
-                }
-
-                if (uiState.showAboutSheet) {
-                    AboutLicensesDialog(onClose = { viewModel.setShowAboutSheet(false) })
-                }
-
-                uiState.lastWorkoutFeedback?.let { msg ->
-                    SimpleFeedbackDialog(
-                        title = strings["home_coach_title"],
-                        body = msg,
-                        onClose = viewModel::dismissWorkoutFeedback,
-                    )
+                if (uiState.showAboutDialog) {
+                    AboutContiplineDialog(onClose = { viewModel.setShowAboutDialog(false) })
                 }
 
                 uiState.exportedBackupJson?.let { json ->
                     Dialog(onDismissRequest = viewModel::dismissBackupPreview) {
-                        ContiplineCard(elevated = true, accentBorder = true, contentPadding = 16.dp) {
-                            Text("JSON Backup Ready", style = MaterialTheme.typography.titleLarge, color = palette.primaryAccent)
-                            Spacer(modifier = Modifier.height(6.dp))
+                        MatteCard(highlightBorder = true, padding = 18.dp) {
+                            Text("نسخة JSON الاحتياطية جاهزة", style = MaterialTheme.typography.titleLarge, color = palette.limeAccent)
+                            Spacer(modifier = Modifier.height(8.dp))
                             Column(modifier = Modifier.height(200.dp).verticalScroll(rememberScrollState())) {
                                 Text(json.take(1800), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(onClick = viewModel::dismissBackupPreview, colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent), modifier = Modifier.fillMaxWidth()) {
-                                Text("Close")
-                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            PrimaryLimeButton(text = "إغلاق", onClick = viewModel::dismissBackupPreview)
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SimpleFeedbackDialog(title: String, body: String, onClose: () -> Unit) {
-    val palette = LocalContiplinePalette.current
-    Dialog(onDismissRequest = onClose) {
-        ContiplineCard(elevated = true, accentBorder = true, contentPadding = 18.dp) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = palette.primaryAccent)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(14.dp))
-            Button(onClick = onClose, colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent), modifier = Modifier.fillMaxWidth()) {
-                Text("Locked In")
             }
         }
     }

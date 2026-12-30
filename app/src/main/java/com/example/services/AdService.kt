@@ -1,38 +1,27 @@
 package com.example.services
 
+import com.example.config.AppConfig
+
 /**
- * Centralized Ad Gate service hook (Google Play Creator Program COMPLIANT).
- *
- * IMPORTANT: No live advertising SDK (AdMob/AppLovin/Unity Ads) or AD_ID permission
- * is bundled here so the app remains eligible for the Google Play Creator Program.
- *
- * DROP-IN LOCATION:
- * - If you later opt out of the Creator Program and wire real ads, replace the
- *   SimulatedAdModal trigger inside `MainActivity` / `ContiplineViewModel` with your SDK loader
- *   and configure `frequencyCapSeconds` below.
+ * Decoupled pre-workout interstitial ad gate (Google Play Creator Program COMPLIANT).
+ * - When [AppConfig.adsEnabled] is false AND [AppConfig.testAdMode] is false, skips straight
+ *   into the workout in 0ms.
+ * - When [AppConfig.testAdMode] is true, shows a sleek non-blocking 3-second banner with skip.
+ * - Enforces frequency capping so users are never spammed.
  */
-interface AdService {
-    fun shouldShowExerciseAd(exerciseId: String, isAdFree: Boolean): Boolean
-    fun markAdShown(exerciseId: String)
-}
-
-class SimulatedAdService(
-    private val frequencyCapSeconds: Long = 0L,
-) : AdService {
+class ContiplineAdService {
     private var lastShownAtMs: Long = 0L
-    private val seenIds = mutableSetOf<String>()
 
-    override fun shouldShowExerciseAd(exerciseId: String, isAdFree: Boolean): Boolean {
-        if (isAdFree) return false
+    fun shouldShowPreWorkoutAd(): Boolean {
+        if (!AppConfig.adsEnabled && !AppConfig.testAdMode) return false
         val now = System.currentTimeMillis()
-        if (frequencyCapSeconds > 0L && (now - lastShownAtMs) < frequencyCapSeconds * 1000L) {
+        if (lastShownAtMs > 0L && (now - lastShownAtMs) < AppConfig.adFrequencyCapSeconds * 1000L) {
             return false
         }
         return true
     }
 
-    override fun markAdShown(exerciseId: String) {
+    fun markAdShown() {
         lastShownAtMs = System.currentTimeMillis()
-        seenIds.add(exerciseId)
     }
 }

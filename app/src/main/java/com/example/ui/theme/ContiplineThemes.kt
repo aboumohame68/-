@@ -1,149 +1,77 @@
 package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import com.example.model.ThemePresetId
+import com.example.model.AppThemeMode
 
+/**
+ * Handcrafted matte neutral design tokens inspired by Apple Fitness+ / Hevy / Strong.
+ * Zero neon cyberpunk gradients, zero heavy blurs, single crisp Athletic Lime primary accent.
+ */
 data class ContiplinePalette(
-    val id: ThemePresetId,
     val isLight: Boolean,
     val background: Color,
-    val scrimTint: Color,
-    val surfaceGlass: Color,
-    val surfaceElevated: Color,
-    val primaryAccent: Color,
-    val secondaryAccent: Color,
-    val metallicBorder: Color,
+    val cardSurface: Color,
+    val groupedRowSurface: Color,
+    val divider: Color,
     val textPrimary: Color,
     val textSecondary: Color,
+    val textOnAccent: Color,
+    val limeAccent: Color,
+    val signalOrange: Color,
     val success: Color,
     val warning: Color,
     val danger: Color,
 )
 
 object ContiplineThemes {
-    private val presets: Map<ThemePresetId, ContiplinePalette> = mapOf(
-        ThemePresetId.WARM_STEEL_AMBER to ContiplinePalette(
-            id = ThemePresetId.WARM_STEEL_AMBER,
-            isLight = false,
-            background = Color(0xFF1A1614),
-            scrimTint = Color(0xAA231B16),
-            surfaceGlass = Color(0xCC241E1B),
-            surfaceElevated = Color(0xE0302823),
-            primaryAccent = Color(0xFFE59A3C),
-            secondaryAccent = Color(0xFFC27630),
-            metallicBorder = Color(0xFF5A4B3E),
-            textPrimary = Color(0xFFF6EFE8),
-            textSecondary = Color(0xFFC6B8AA),
-            success = Color(0xFF56B87F),
-            warning = Color(0xFFEBAA42),
-            danger = Color(0xFFE05A4E),
-        ),
-        ThemePresetId.OLYMPIC_BRONZE to ContiplinePalette(
-            id = ThemePresetId.OLYMPIC_BRONZE,
-            isLight = false,
-            background = Color(0xFF1C1A19),
-            scrimTint = Color(0xAA27211D),
-            surfaceGlass = Color(0xCC282320),
-            surfaceElevated = Color(0xE0362F2A),
-            primaryAccent = Color(0xFFD18E56),
-            secondaryAccent = Color(0xFF8C929A),
-            metallicBorder = Color(0xFF5F564F),
-            textPrimary = Color(0xFFF4EFEA),
-            textSecondary = Color(0xFFC2BAB2),
-            success = Color(0xFF59B387),
-            warning = Color(0xFFE3A64F),
-            danger = Color(0xFFDC5E52),
-        ),
-        ThemePresetId.TITANIUM_NAVY to ContiplinePalette(
-            id = ThemePresetId.TITANIUM_NAVY,
-            isLight = false,
-            background = Color(0xFF131B26),
-            scrimTint = Color(0xAD131E2D),
-            surfaceGlass = Color(0xCC1B2636),
-            surfaceElevated = Color(0xE0253348),
-            primaryAccent = Color(0xFF63C5F2),
-            secondaryAccent = Color(0xFF4582B5),
-            metallicBorder = Color(0xFF415975),
-            textPrimary = Color(0xFFEDF4FA),
-            textSecondary = Color(0xFFACC0D4),
-            success = Color(0xFF4CC694),
-            warning = Color(0xFFF0B454),
-            danger = Color(0xFFEA6767),
-        ),
-        ThemePresetId.CRIMSON_CONCRETE to ContiplinePalette(
-            id = ThemePresetId.CRIMSON_CONCRETE,
-            isLight = false,
-            background = Color(0xFF1B1516),
-            scrimTint = Color(0xAD26191A),
-            surfaceGlass = Color(0xCC251B1D),
-            surfaceElevated = Color(0xE0342427),
-            primaryAccent = Color(0xFFDF414A),
-            secondaryAccent = Color(0xFFAB2C35),
-            metallicBorder = Color(0xFF5D4044),
-            textPrimary = Color(0xFFF7EFEF),
-            textSecondary = Color(0xFFC9B4B6),
-            success = Color(0xFF52B882),
-            warning = Color(0xFFEAA444),
-            danger = Color(0xFFFF5964),
-        ),
-        ThemePresetId.EMERALD_IRON to ContiplinePalette(
-            id = ThemePresetId.EMERALD_IRON,
-            isLight = false,
-            background = Color(0xFF141C19),
-            scrimTint = Color(0xAD14221D),
-            surfaceGlass = Color(0xCC1C2924),
-            surfaceElevated = Color(0xE0263831),
-            primaryAccent = Color(0xFF3EC48E),
-            secondaryAccent = Color(0xFF2B8C66),
-            metallicBorder = Color(0xFF3F5E51),
-            textPrimary = Color(0xFFEEF7F3),
-            textSecondary = Color(0xFFAFC9BE),
-            success = Color(0xFF4FD49A),
-            warning = Color(0xFFEBB04C),
-            danger = Color(0xFFE0645C),
-        ),
-        ThemePresetId.LIGHT_ATHLETIC to ContiplinePalette(
-            id = ThemePresetId.LIGHT_ATHLETIC,
-            isLight = true,
-            background = Color(0xFFEDEAE4),
-            scrimTint = Color(0xBFEFECE6),
-            surfaceGlass = Color(0xE6F8F6F2),
-            surfaceElevated = Color(0xF5FFFFFF),
-            primaryAccent = Color(0xFFC9781E),
-            secondaryAccent = Color(0xFF475569),
-            metallicBorder = Color(0xFFC9C0B5),
-            textPrimary = Color(0xFF1D1A17),
-            textSecondary = Color(0xFF5A524B),
-            success = Color(0xFF218757),
-            warning = Color(0xFFC47D16),
-            danger = Color(0xFFC53939),
-        ),
+    val DarkMatte = ContiplinePalette(
+        isLight = false,
+        background = Color(0xFF0C0E12),
+        cardSurface = Color(0xFF161922),
+        groupedRowSurface = Color(0xFF1C202B),
+        divider = Color(0x14FFFFFF), // rgba(255,255,255,0.08)
+        textPrimary = Color(0xFFF5F7FA),
+        textSecondary = Color(0xFF949BA8),
+        textOnAccent = Color(0xFF0C0E12),
+        limeAccent = Color(0xFFC8F135),
+        signalOrange = Color(0xFFFF5A26),
+        success = Color(0xFF34D399),
+        warning = Color(0xFFFBBF24),
+        danger = Color(0xFFEF4444),
     )
 
-    fun resolve(preset: ThemePresetId, customAccentHex: Long?): ContiplinePalette {
-        val base = presets[preset] ?: presets.getValue(ThemePresetId.WARM_STEEL_AMBER)
-        return if (customAccentHex != null) {
-            base.copy(primaryAccent = Color(customAccentHex))
-        } else {
-            base
-        }
+    val LightStudio = ContiplinePalette(
+        isLight = true,
+        background = Color(0xFFF2F4F7),
+        cardSurface = Color(0xFFFFFFFF),
+        groupedRowSurface = Color(0xFFEBEFF5),
+        divider = Color(0x140C0E12),
+        textPrimary = Color(0xFF11141B),
+        textSecondary = Color(0xFF5D6574),
+        textOnAccent = Color(0xFF0C0E12),
+        limeAccent = Color(0xFFB5DF24),
+        signalOrange = Color(0xFFE94D1A),
+        success = Color(0xFF10B981),
+        warning = Color(0xFFD97706),
+        danger = Color(0xFFDC2626),
+    )
+
+    fun resolve(mode: AppThemeMode): ContiplinePalette = when (mode) {
+        AppThemeMode.DARK_MATTE -> DarkMatte
+        AppThemeMode.LIGHT_STUDIO -> LightStudio
     }
 
-    val allPresets: List<ContiplinePalette> = ThemePresetId.entries.mapNotNull { presets[it] }
-
-    /** Signature distinct color per muscle group for Mind-to-Muscle & neural pathway glow. */
-    val muscleSignatureColors: Map<String, Color> = mapOf(
-        "chest" to Color(0xFFEF5350),      // Vivid Coral Red
-        "back" to Color(0xFF42A5F5),       // Electric Steel Blue
-        "shoulders" to Color(0xFFFFA726),  // Solar Amber
-        "arms" to Color(0xFFAB47BC),       // Royal Violet
-        "core" to Color(0xFF26C6DA),       // Cyan Core
-        "glutes" to Color(0xFFEC407A),     // Power Magenta
-        "quads" to Color(0xFF66BB6A),      // Kinetic Emerald
-        "hamstrings" to Color(0xFFFFEE58), // Lightning Gold
-        "calves" to Color(0xFFFF7043),     // Forge Orange
-    )
-
-    fun muscleColor(muscleId: String?): Color =
-        muscleSignatureColors[muscleId] ?: Color(0xFFE59A3C)
+    /** Crisp semantic color per muscle group for badges & 3D highlights. */
+    fun muscleColor(muscleId: String?): Color = when (muscleId) {
+        "chest" -> Color(0xFFFF5A26)
+        "back" -> Color(0xFF3B82F6)
+        "shoulders" -> Color(0xFFF59E0B)
+        "arms" -> Color(0xFFA855F7)
+        "core" -> Color(0xFF14B8A6)
+        "quads" -> Color(0xFFC8F135)
+        "glutes" -> Color(0xFFEC4899)
+        "hamstrings" -> Color(0xFFFACC15)
+        "calves" -> Color(0xFFFB923C)
+        else -> Color(0xFFC8F135)
+    }
 }

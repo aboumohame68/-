@@ -34,17 +34,6 @@ data class LocalModelAssets(
     val parsedMuscleCount: Int,
 )
 
-enum class GraphicsQuality(val labelAr: String, val descriptionAr: String) {
-    HIGH(
-        labelAr = "عالية الدقة",
-        descriptionAr = "ضباب أحمر ديناميكي وإضاءة كاملة وحلقة التزام متوهجة",
-    ),
-    LIGHT(
-        labelAr = "خفيفة للأداء",
-        descriptionAr = "تعطيل المؤثرات الثقيلة لسلاسة أفضل على الهواتف الضعيفة",
-    ),
-}
-
 data class ExerciseItem(
     val id: String,
     val nameAr: String,

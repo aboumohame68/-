@@ -1,255 +1,460 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Hotel
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.data.MuscleCatalog
-import com.example.locales.AppLanguage
-import com.example.model.UnitSystem
+import com.example.data.WorkoutGenerator
+import com.example.model.CompletedWorkoutRecord
 import com.example.ui.ContiplineUiState
-import com.example.ui.components.ContiplineCard
+import com.example.ui.components.MatteCard
+import com.example.ui.components.SectionHeader
 import com.example.ui.theme.ContiplineThemes
-import com.example.ui.theme.LocalAppStrings
 import com.example.ui.theme.LocalContiplinePalette
-import kotlin.math.roundToInt
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class DayChartPoint(
+    val dateKey: String,
+    val dayLabel: String,
+    val minutes: Int,
+    val sets: Int,
+)
+
+/**
+ * Pure training progress & real analytics screen (Zero food/water/calories/supplements, zero fake data).
+ * Organized into 3 main cards per user choice:
+ * 1) Monthly Commitment Calendar
+ * 2) Lightweight Weekly Activity Canvas Chart (last 7 real days)
+ * 3) Muscle Balance & Recovery Map
+ * Followed by real Personal Records & History Log.
+ */
 @Composable
 fun ProgressScreen(
     uiState: ContiplineUiState,
-    onAddWater: (Int) -> Unit,
-    onLogQuickMeal: (Int, Int) -> Unit,
-    onUpdateSleep: (Float) -> Unit,
-    onToggleSupplement: (String) -> Unit,
-    onLogWeight: (Float) -> Unit,
-    onAddPhotoStub: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
-    val isAr = uiState.snapshot.prefs.language == AppLanguage.AR
-    val isImperial = uiState.snapshot.prefs.unitSystem == UnitSystem.IMPERIAL
-    val wellness = uiState.snapshot.wellness
-    val nutrition = uiState.nutritionTargets
-
-    var calcWeight by remember { mutableFloatStateOf(80f) }
-    var calcReps by remember { mutableFloatStateOf(6f) }
-    var logWeightInput by remember(uiState.snapshot.profile.weightKg) { mutableFloatStateOf(uiState.snapshot.profile.weightKg) }
-
-    val est1RmKg = calcWeight * (1f + calcReps / 30f)
-    val unitLabel = if (isImperial) "lb" else "kg"
-    fun fmtWt(kg: Float): String {
-        val v = if (isImperial) kg * 2.20462f else kg
-        return "${v.roundToInt()} $unitLabel"
-    }
+    val progress = uiState.snapshot.progress
+    val history = uiState.snapshot.history
+    val totalMinutes = remember(history) { history.sumOf { it.durationMinutes } }
+    val trainedDateSet = remember(history) { history.map { it.dateKey }.toSet() }
+    val weeklyPoints = remember(history) { buildLast7DaysChart(history) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(strings["progress_title"], style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
+        Text("التقدم والتحليلات", style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
 
-        // Weight Trend Chart
-        ContiplineCard(elevated = true) {
-            Text(if (isAr) "منحنى الوزن" else "Weight Trend", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(8.dp))
-            val pts = uiState.snapshot.weightTrend
-            if (pts.size >= 2) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(110.dp)) {
-                    val minW = (pts.minOf { it.weightKg } - 1f)
-                    val maxW = (pts.maxOf { it.weightKg } + 1f).coerceAtLeast(minW + 2f)
-                    val path = Path()
-                    pts.forEachIndexed { idx, entry ->
-                        val x = (idx.toFloat() / (pts.size - 1)) * size.width
-                        val y = size.height - ((entry.weightKg - minW) / (maxW - minW)) * size.height
-                        if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        drawCircle(color = palette.primaryAccent, radius = 4.dp.toPx(), center = Offset(x, y))
-                    }
-                    drawPath(path, color = palette.primaryAccent, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round))
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = { logWeightInput = (logWeightInput - 0.5f).coerceAtLeast(35f) }) { Icon(Icons.Rounded.Remove, contentDescription = null, tint = palette.textSecondary) }
-                Text(fmtWt(logWeightInput), style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                IconButton(onClick = { logWeightInput = (logWeightInput + 0.5f).coerceAtMost(200f) }) { Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.primaryAccent) }
-                Button(onClick = { onLogWeight(logWeightInput) }, colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent)) {
-                    Text(strings["btn_save"])
-                }
-            }
+        // Summary 2x2 Strip
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("السلسلة الحالية", "${progress.currentStreakDays} يوم", palette.signalOrange, Modifier.weight(1f))
+            StatTile("الجلسات المكتملة", "${history.size}", palette.limeAccent, Modifier.weight(1f))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("دقائق النشاط", "$totalMinutes د", palette.textPrimary, Modifier.weight(1f))
+            StatTile("المستوى", "المستوى ${progress.level}", palette.limeAccent, Modifier.weight(1f))
         }
 
-        // Muscle Recovery Heatmap
-        ContiplineCard {
-            Text(strings["progress_heatmap"], style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MuscleCatalog.allGroups.forEach { m ->
-                    val rec = uiState.snapshot.muscleRecovery[m.id]
-                    val pct = rec?.recoveryPercent ?: 90
+        // Card 1: Monthly Commitment Calendar
+        SectionHeader("1. تقويم الالتزام الشهري")
+        MonthlyCommitmentCard(trainedDates = trainedDateSet)
+
+        // Card 2: Lightweight Weekly Canvas Bar Chart
+        SectionHeader("2. النشاط الأسبوعي (آخر 7 أيام)")
+        WeeklyActivityChartCard(points = weeklyPoints, hasAnyHistory = history.isNotEmpty())
+
+        // Card 3: Muscle Balance & Recovery Map
+        SectionHeader("3. توازن واستشفاء العضلات")
+        MatteCard(padding = 14.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val maxVol = (uiState.snapshot.muscleRecovery.values.maxOfOrNull { it.weeklyVolumeReps } ?: 0).coerceAtLeast(1)
+                WorkoutGenerator.allMuscleIds.forEach { id ->
+                    val state = uiState.snapshot.muscleRecovery[id]
+                    val pct = state?.recoveryPercent ?: 100
+                    val vol = state?.weeklyVolumeReps ?: 0
                     val barColor = when {
                         pct >= 80 -> palette.success
-                        pct >= 60 -> palette.warning
-                        else -> palette.danger
+                        pct >= 50 -> palette.warning
+                        else -> palette.signalOrange
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (isAr) m.nameAr else m.englishHint, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary, modifier = Modifier.width(96.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(WorkoutGenerator.muscleNameAr(id), style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                            Text(
+                                text = "استشفاء $pct% • $vol وحدة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ContiplineThemes.muscleColor(id),
+                            )
+                        }
                         LinearProgressIndicator(
-                            progress = { pct / 100f },
-                            modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                            progress = { (pct / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
                             color = barColor,
-                            trackColor = palette.metallicBorder.copy(alpha = 0.35f),
+                            trackColor = palette.groupedRowSurface,
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("$pct%", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = barColor, modifier = Modifier.width(36.dp))
+                        if (vol > 0) {
+                            LinearProgressIndicator(
+                                progress = { (vol.toFloat() / maxVol).coerceIn(0.05f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(999.dp)),
+                                color = palette.limeAccent.copy(alpha = 0.65f),
+                                trackColor = Color.Transparent,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Personal Records (PRs)
-        ContiplineCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = palette.primaryAccent)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(strings["progress_prs"], style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            uiState.snapshot.prs.take(6).forEach { pr ->
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text(pr.exerciseName, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
-                        Text("${pr.dateKey} • ${pr.bestReps} reps", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(fmtWt(pr.bestWeightKg), style = MaterialTheme.typography.labelLarge, color = palette.primaryAccent)
-                        Text("1RM ~${fmtWt(pr.estimated1RmKg)}", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                    }
-                }
-            }
-        }
-
-        // Est. 1RM Calculator
-        ContiplineCard {
-            Text(strings["progress_1rm"], style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text("${fmtWt(calcWeight)} × ${calcReps.roundToInt()} reps  →  1RM: ${fmtWt(est1RmKg)}", style = MaterialTheme.typography.titleMedium, color = palette.primaryAccent)
-            Slider(value = calcWeight, onValueChange = { calcWeight = it }, valueRange = 20f..220f, colors = SliderDefaults.colors(thumbColor = palette.primaryAccent, activeTrackColor = palette.primaryAccent))
-            Slider(value = calcReps, onValueChange = { calcReps = it }, valueRange = 1f..15f, steps = 13, colors = SliderDefaults.colors(thumbColor = palette.primaryAccent, activeTrackColor = palette.primaryAccent))
-        }
-
-        // Nutrition, Hydration, Sleep & Supplements
-        ContiplineCard {
-            Text(strings["progress_nutrition"], style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text("${strings["home_calories"]}: ${wellness.caloriesLogged} / ${nutrition.calories} kcal • ${strings["home_protein"]}: ${wellness.proteinLoggedG} / ${nutrition.proteinG}g", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { onLogQuickMeal(450, 35) }, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, palette.metallicBorder)) {
-                    Text("+450 / 35g P", style = MaterialTheme.typography.labelSmall)
-                }
-                OutlinedButton(onClick = { onAddWater(1) }, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, palette.primaryAccent)) {
-                    Text("+1 Water (${wellness.waterCups}/${nutrition.waterGoalCups})", style = MaterialTheme.typography.labelSmall, color = palette.primaryAccent)
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Hotel, contentDescription = null, tint = palette.primaryAccent, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("${strings["home_sleep"]}: ${String.format(java.util.Locale.US, "%.1f", wellness.sleepHours)}h", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
-                Slider(value = wellness.sleepHours, onValueChange = onUpdateSleep, valueRange = 4f..11f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = palette.primaryAccent, activeTrackColor = palette.primaryAccent))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Creatine", "Protein Whey", "Omega-3", "Magnesium").forEach { sup ->
-                    SelectChip(sup, sup in wellness.supplementsTaken) { onToggleSupplement(sup) }
-                }
-            }
-        }
-
-        // Private Local Progress Photo Vault stub
-        ContiplineCard {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(strings["progress_photos"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                OutlinedButton(onClick = onAddPhotoStub, border = BorderStroke(1.dp, palette.metallicBorder)) {
-                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Slot", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                if (uiState.snapshot.progressPhotos.isEmpty()) "0 local check-in slots stored privately on-device."
-                else "${uiState.snapshot.progressPhotos.size} private check-in slots logged locally.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
+        // Personal Records
+        SectionHeader("الأرقام القياسية")
+        if (uiState.snapshot.prs.isEmpty()) {
+            EmptyAnalyticsCard(
+                icon = Icons.Rounded.EmojiEvents,
+                message = "لا توجد أرقام قياسية مسجّلة بعد. أكمل أول جلسة تدريب لتبدأ بتسجيل أرقامك الحقيقية تلقائياً.",
             )
-        }
-
-        // Workout History
-        ContiplineCard {
-            Text(if (isAr) "سجل التمارين المكتملة" else "Workout History", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(6.dp))
-            uiState.snapshot.history.take(5).forEach { h ->
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(h.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
-                        Text("${h.dateKey} • ${h.durationMinutes} min • ${h.totalSets} sets", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+        } else {
+            MatteCard(padding = 14.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    uiState.snapshot.prs.forEach { pr ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pr.labelAr, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
+                                Text(pr.dateKey, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            }
+                            Text(pr.valueText, style = MaterialTheme.typography.titleMedium, color = palette.signalOrange)
+                        }
                     }
-                    Text(fmtWt(h.totalVolumeKg), style = MaterialTheme.typography.labelLarge, color = palette.primaryAccent)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(130.dp))
+        // Workout History Log
+        SectionHeader("سجل التمارين الفعلي")
+        if (history.isEmpty()) {
+            EmptyAnalyticsCard(
+                icon = Icons.Rounded.CalendarMonth,
+                message = "سجلك فارغ حالياً — ابدأ تمرين اليوم من الصفحة الرئيسية ليظهر هنا مع المدة والمجموعات وتقييم الأداء.",
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                history.take(30).forEach { rec ->
+                    MatteCard(padding = 14.dp) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(rec.titleAr, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                                Text(
+                                    text = "${rec.dateKey} • ${rec.totalSets} مجموعات • ${rec.durationMinutes} د",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary,
+                                )
+                            }
+                            Surface(color = palette.limeAccent.copy(alpha = 0.14f), shape = RoundedCornerShape(999.dp)) {
+                                Text(
+                                    rec.rpe.labelAr,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.limeAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun MonthlyCommitmentCard(trainedDates: Set<String>) {
+    val palette = LocalContiplinePalette.current
+    val calData = remember(trainedDates) { buildCurrentMonthGrid(trainedDates) }
+
+    MatteCard(padding = 14.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(calData.monthLabelAr, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Text("${calData.trainedCountInMonth} يوم تدريب", style = MaterialTheme.typography.labelMedium, color = palette.limeAccent)
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Weekday header (Sat -> Fri Arabic compact)
+        val headers = listOf("س", "ح", "ن", "ث", "ر", "خ", "ج")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            headers.forEach { h ->
+                Text(
+                    text = h,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Weeks grid
+        calData.weeks.forEach { week ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                week.forEach { cell ->
+                    if (cell == null) {
+                        Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                    } else {
+                        val bg = when {
+                            cell.trained -> palette.limeAccent
+                            else -> palette.groupedRowSurface
+                        }
+                        val borderColor = if (cell.isToday && !cell.trained) palette.limeAccent else Color.Transparent
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(bg)
+                                .border(width = if (cell.isToday) 1.5.dp else 0.dp, color = borderColor, shape = RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${cell.dayOfMonth}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (cell.trained || cell.isToday) FontWeight.Bold else FontWeight.Normal,
+                                ),
+                                color = if (cell.trained) palette.textOnAccent else palette.textPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyActivityChartCard(points: List<DayChartPoint>, hasAnyHistory: Boolean) {
+    val palette = LocalContiplinePalette.current
+    val maxMinutes = remember(points) { (points.maxOfOrNull { it.minutes } ?: 0).coerceAtLeast(10) }
+    val weekTotalMin = remember(points) { points.sumOf { it.minutes } }
+    val weekTotalSets = remember(points) { points.sumOf { it.sets } }
+
+    MatteCard(padding = 14.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("إجمالي آخر 7 أيام", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Text("$weekTotalMin د • $weekTotalSets مجموعة", style = MaterialTheme.typography.labelMedium, color = palette.limeAccent)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (!hasAnyHistory) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Rounded.ShowChart, contentDescription = null, tint = palette.textSecondary)
+                Spacer(modifier = Modifier.padding(4.dp))
+                Text(
+                    text = "لا توجد جلسات خلال آخر 7 أيام — ستظهر أعمدتك الحقيقية بعد أول تمرين.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            val barColor = palette.limeAccent
+            val trackColor = palette.groupedRowSurface
+            val gridColor = palette.divider
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(124.dp),
+            ) {
+                val count = points.size.coerceAtLeast(1)
+                val slotWidth = size.width / count
+                val barWidth = (slotWidth * 0.48f).coerceIn(10f, 36f)
+                val usableHeight = size.height - 12f
+
+                // Subtle horizontal reference gridlines
+                listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { frac ->
+                    val y = size.height - usableHeight * frac
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1f,
+                    )
+                }
+
+                points.forEachIndexed { idx, pt ->
+                    val centerX = slotWidth * idx + slotWidth * 0.5f
+                    // Track pill
+                    drawRoundRect(
+                        color = trackColor,
+                        topLeft = Offset(centerX - barWidth / 2f, size.height - usableHeight),
+                        size = Size(barWidth, usableHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                    )
+                    if (pt.minutes > 0) {
+                        val frac = (pt.minutes.toFloat() / maxMinutes).coerceIn(0.08f, 1f)
+                        val barH = usableHeight * frac
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(centerX - barWidth / 2f, size.height - barH),
+                            size = Size(barWidth, barH),
+                            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                points.forEach { pt ->
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(pt.dayLabel, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        Text(if (pt.minutes > 0) "${pt.minutes}د" else "—", style = MaterialTheme.typography.labelSmall, color = if (pt.minutes > 0) palette.limeAccent else palette.textSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyAnalyticsCard(icon: androidx.compose.ui.graphics.vector.ImageVector, message: String) {
+    val palette = LocalContiplinePalette.current
+    MatteCard(padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, contentDescription = null, tint = palette.textSecondary)
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun StatTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalContiplinePalette.current
+    MatteCard(modifier = modifier, padding = 14.dp) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(value, style = MaterialTheme.typography.headlineSmall, color = valueColor)
+    }
+}
+
+private data class MonthCell(val dayOfMonth: Int, val trained: Boolean, val isToday: Boolean)
+private data class MonthGridData(val monthLabelAr: String, val trainedCountInMonth: Int, val weeks: List<List<MonthCell?>>)
+
+private fun buildCurrentMonthGrid(trainedDates: Set<String>): MonthGridData {
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val todayCal = Calendar.getInstance()
+    val todayKey = fmt.format(todayCal.time)
+    val monthNamesAr = listOf(
+        "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+        "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+    )
+    val monthLabel = "${monthNamesAr[todayCal.get(Calendar.MONTH)]} ${todayCal.get(Calendar.YEAR)}"
+
+    val cal = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    // Shift so Saturday = index 0
+    val firstDayOffset = (cal.get(Calendar.DAY_OF_WEEK) % 7) // Sat=0, Sun=1, Mon=2..Fri=6
+
+    val cells = mutableListOf<MonthCell?>()
+    repeat(firstDayOffset) { cells.add(null) }
+    var trainedCount = 0
+    for (d in 1..daysInMonth) {
+        cal.set(Calendar.DAY_OF_MONTH, d)
+        val key = fmt.format(cal.time)
+        val trained = key in trainedDates
+        if (trained) trainedCount++
+        cells.add(MonthCell(d, trained, key == todayKey))
+    }
+    while (cells.size % 7 != 0) cells.add(null)
+
+    return MonthGridData(monthLabel, trainedCount, cells.chunked(7))
+}
+
+private fun buildLast7DaysChart(history: List<CompletedWorkoutRecord>): List<DayChartPoint> {
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val shortDays = mapOf(
+        Calendar.SATURDAY to "سبت",
+        Calendar.SUNDAY to "أحد",
+        Calendar.MONDAY to "اثن",
+        Calendar.TUESDAY to "ثلا",
+        Calendar.WEDNESDAY to "أرب",
+        Calendar.THURSDAY to "خمي",
+        Calendar.FRIDAY to "جمع",
+    )
+    val byDate = history.groupBy { it.dateKey }
+    val cal = Calendar.getInstance()
+    cal.add(Calendar.DAY_OF_YEAR, -6)
+    return (0..6).map {
+        val key = fmt.format(cal.time)
+        val recs = byDate[key].orEmpty()
+        val label = shortDays[cal.get(Calendar.DAY_OF_WEEK)] ?: ""
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        DayChartPoint(
+            dateKey = key,
+            dayLabel = label,
+            minutes = recs.sumOf { it.durationMinutes },
+            sets = recs.sumOf { it.totalSets },
+        )
     }
 }

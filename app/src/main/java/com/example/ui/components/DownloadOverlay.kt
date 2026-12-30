@@ -33,13 +33,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.ModelAssetState
-import com.example.ui.theme.LocalAppStrings
 import com.example.ui.theme.LocalContiplinePalette
 import kotlin.math.roundToInt
 
 /**
- * Contipline-styled download & extraction card for the original GitHub 3D model
- * (human-muscle-rig.glb). Provides progress tracking, error reporting, and Retry.
+ * Matte Arabic download & extraction card for the original GitHub 3D model (human-muscle-rig.glb).
  */
 @Composable
 fun ModelDownloadCard(
@@ -49,217 +47,115 @@ fun ModelDownloadCard(
     sceneViewError: String? = null,
 ) {
     val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
     val hasError = state is ModelAssetState.Error || sceneViewError != null
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 460.dp)
-            .padding(horizontal = 20.dp),
-        color = palette.surfaceGlass,
-        shape = RoundedCornerShape(18.dp),
+            .widthIn(max = 440.dp)
+            .padding(horizontal = 16.dp),
+        color = palette.cardSurface,
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (hasError) palette.danger.copy(alpha = 0.72f) else palette.metallicBorder,
+            color = if (hasError) palette.danger.copy(alpha = 0.6f) else palette.divider,
         ),
-        tonalElevation = 6.dp,
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when {
                 sceneViewError != null -> {
-                    Icon(
-                        imageVector = Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        tint = palette.danger,
-                        modifier = Modifier.size(34.dp),
-                    )
+                    Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = palette.danger, modifier = Modifier.size(30.dp))
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = strings["model_error_title"],
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = sceneViewError,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("تعذّر عرض المجسم ثلاثي الأبعاد", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, textAlign = TextAlign.Center)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(sceneViewError, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary, textAlign = TextAlign.Center)
+                    Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("retry_download_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.limeAccent, contentColor = palette.textOnAccent),
+                        modifier = Modifier.fillMaxWidth().testTag("retry_download_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings["model_retry"])
+                        Text("أعد المحاولة", fontWeight = FontWeight.Bold)
                     }
                 }
 
                 state is ModelAssetState.Checking -> {
-                    Text(
-                        text = strings["model_checking"],
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("جارٍ فحص ذاكرة التطبيق...", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Spacer(modifier = Modifier.height(10.dp))
                     LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = palette.primaryAccent,
-                        trackColor = palette.surfaceElevated,
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                        color = palette.limeAccent,
+                        trackColor = palette.groupedRowSurface,
                     )
                 }
 
                 state is ModelAssetState.Downloading -> {
-                    Icon(
-                        imageVector = Icons.Rounded.CloudDownload,
-                        contentDescription = null,
-                        tint = palette.primaryAccent,
-                        modifier = Modifier.size(34.dp),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = strings["model_downloading_title"],
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.textPrimary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = strings["model_downloading_sub"],
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = palette.limeAccent, modifier = Modifier.size(30.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("تنزيل مجسم العضلات الأصلي 3D", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, textAlign = TextAlign.Center)
+                    Text("يُحمّل لمرة واحدة من GitHub ثم يعمل دون إنترنت.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary, textAlign = TextAlign.Center)
+                    Spacer(modifier = Modifier.height(12.dp))
                     if (state.progress >= 0f) {
                         LinearProgressIndicator(
                             progress = { state.progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .testTag("download_progress_bar"),
-                            color = palette.primaryAccent,
-                            trackColor = palette.surfaceElevated,
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
+                            color = palette.limeAccent,
+                            trackColor = palette.groupedRowSurface,
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "${(state.progress * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.primaryAccent,
-                            )
-                            Text(
-                                text = formatBytesPair(state.bytesRead, state.totalBytes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textSecondary,
-                            )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${(state.progress * 100f).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = palette.limeAccent)
+                            Text("${formatMb(state.bytesRead)} / ${formatMb(state.totalBytes)}", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                         }
                     } else {
                         LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .testTag("download_progress_bar"),
-                            color = palette.primaryAccent,
-                            trackColor = palette.surfaceElevated,
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
+                            color = palette.limeAccent,
+                            trackColor = palette.groupedRowSurface,
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = formatMegabytes(state.bytesRead),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary,
-                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(formatMb(state.bytesRead), style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                     }
                 }
 
                 state is ModelAssetState.Extracting -> {
-                    Text(
-                        text = strings["model_extracting"],
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("جارٍ فك الضغط وحفظ المجسم محلياً...", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, textAlign = TextAlign.Center)
+                    Spacer(modifier = Modifier.height(10.dp))
                     LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = palette.primaryAccent,
-                        trackColor = palette.surfaceElevated,
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
+                        color = palette.limeAccent,
+                        trackColor = palette.groupedRowSurface,
                     )
                     if (state.currentEntry.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = state.currentEntry,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Text(state.currentEntry, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
                 state is ModelAssetState.Error -> {
-                    Icon(
-                        imageVector = Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        tint = palette.danger,
-                        modifier = Modifier.size(34.dp),
-                    )
+                    Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = palette.danger, modifier = Modifier.size(30.dp))
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = state.reasonArabic,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary,
-                        textAlign = TextAlign.Center,
-                    )
+                    Text(state.reasonArabic, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, textAlign = TextAlign.Center)
                     if (state.technicalDetail.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = state.technicalDetail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary,
-                            textAlign = TextAlign.Center,
-                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(state.technicalDetail, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary, textAlign = TextAlign.Center)
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("retry_download_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.limeAccent, contentColor = palette.textOnAccent),
+                        modifier = Modifier.fillMaxWidth().testTag("retry_download_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings["model_retry"])
+                        Text("أعد المحاولة", fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -269,10 +165,5 @@ fun ModelDownloadCard(
     }
 }
 
-private fun formatMegabytes(bytes: Long): String {
-    val mb = bytes.toDouble() / (1024.0 * 1024.0)
-    return String.format(java.util.Locale.US, "%.1f MB", mb)
-}
-
-private fun formatBytesPair(read: Long, total: Long): String =
-    "${formatMegabytes(read)} / ${formatMegabytes(total)}"
+private fun formatMb(bytes: Long): String =
+    String.format(java.util.Locale.US, "%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))

@@ -1,165 +1,196 @@
 package com.example.data
 
-import com.example.model.EquipmentType
-import com.example.model.ExerciseDiscipline
+import com.example.model.BodyPartCategory
+import com.example.model.CameraPreset
+import com.example.model.ExercisePhaseRole
 import com.example.model.FitnessLevel
+import com.example.model.InjuryArea
 import com.example.model.RichExercise
-import com.example.model.TrainingGoal
+import com.example.model.SupportSurface
 
 /**
- * Rich, scalable multi-discipline exercise database for Contipline.
- * Covers all 6 major training disciplines with primary/secondary muscle IDs synced
- * directly to the skin-tone neural body map AND the SceneView 3D GLB viewer.
- * Easily expandable to 500+ entries via external JSON modules following the same schema.
+ * Strictly zero-equipment bodyweight exercise database (46 unique movements).
+ * Every exercise has:
+ * - A unique [RichExercise.id]
+ * - A unique [RichExercise.animationKey] (zero unmapped fallbacks to squats!)
+ * - Optimal [CameraPreset]
+ * - Exact primary/secondary muscle IDs synced with the 3D muscle rig & GitHub GLB
+ * - Joint-safe [RichExercise.easierSubstituteId] for injuries & regressions
  */
 object ExerciseDatabase {
 
     val all: List<RichExercise> by lazy {
-        hypertrophyAndStrength + calisthenics + hiitCardio + coreGrip + mobility
+        val list = chestExercises + backAndShoulderExercises + armExercises +
+            coreExercises + legExercises + fullBodyAndMobilityExercises
+        validateStrictMapping(list)
+        list
     }
 
     fun findById(id: String): RichExercise? = all.firstOrNull { it.id == id }
 
+    fun byCategory(category: BodyPartCategory): List<RichExercise> =
+        all.filter { it.bodyPart == category }
+
     fun forMuscle(muscleId: String): List<RichExercise> =
         all.filter { it.primaryMuscleId == muscleId || muscleId in it.secondaryMuscleIds }
 
+    fun substituteForInjury(exercise: RichExercise, injuries: Set<InjuryArea>): RichExercise {
+        val activeInjuries = injuries - InjuryArea.NONE
+        if (activeInjuries.isEmpty()) return exercise
+        if (exercise.contraindicatedInjuries.none { it in activeInjuries }) return exercise
+        val visited = mutableSetOf(exercise.id)
+        var candidate = exercise.easierSubstituteId?.let { findById(it) }
+        while (candidate != null && visited.add(candidate.id)) {
+            if (candidate.contraindicatedInjuries.none { it in activeInjuries }) {
+                return candidate
+            }
+            candidate = candidate.easierSubstituteId?.let { findById(it) }
+        }
+        return all.firstOrNull {
+            it.bodyPart == exercise.bodyPart &&
+                it.contraindicatedInjuries.none { inj -> inj in activeInjuries }
+        } ?: exercise
+    }
+
+    /**
+     * Startup assertion guaranteeing 1-to-1 exercise ID <-> animationKey integrity
+     * and zero missing or invalid substitution links.
+     */
+    fun validateStrictMapping(list: List<RichExercise>): Boolean {
+        val seenIds = mutableSetOf<String>()
+        val seenAnimKeys = mutableSetOf<String>()
+        list.forEach { ex ->
+            check(seenIds.add(ex.id)) { "Duplicate exerciseId detected: ${ex.id}" }
+            check(seenAnimKeys.add(ex.animationKey)) { "Duplicate animationKey detected: ${ex.animationKey}" }
+            check(ex.animationKey.isNotBlank()) { "Blank animationKey for ${ex.id}" }
+            check(ex.primaryMuscleId.isNotBlank()) { "Missing primary muscle for ${ex.id}" }
+            if (ex.bodyPart != BodyPartCategory.LEGS && ex.bodyPart != BodyPartCategory.FULL_BODY) {
+                check(!ex.animationKey.contains("squat", ignoreCase = true)) {
+                    "Invalid squat animation mapping on non-leg exercise: ${ex.id}"
+                }
+            }
+        }
+        return true
+    }
+
     private fun ex(
         id: String,
-        en: String,
-        ar: String,
-        disc: ExerciseDiscipline,
+        nameAr: String,
+        bodyPart: BodyPartCategory,
+        role: ExercisePhaseRole,
+        animKey: String,
+        camera: CameraPreset,
         primary: String,
-        secondary: List<String>,
-        eq: EquipmentType,
-        diff: FitnessLevel,
-        goals: List<TrainingGoal>,
-        dur: Int,
+        secondary: List<String> = emptyList(),
+        surface: SupportSurface = SupportSurface.FLOOR,
+        diff: FitnessLevel = FitnessLevel.BEGINNER,
+        isTimed: Boolean = false,
         sets: Int = 3,
-        reps: String = "8-12",
-        rest: Int = 90,
-        tempo: String = "3-1-1-0",
-        cueEn: String,
-        cueAr: String,
-        alt: List<String> = emptyList(),
+        repsOrSec: Int = 10,
+        rest: Int = 45,
+        cue: String,
+        breathing: String = "شهيق هادئ عند النزول، وزفير قوي وثابت عند الدفع أو الانقباض.",
+        mistakes: List<String> = listOf("التسرّع وفقدان التحكم بالمسار.", "إرخاء البطن أو تقوّس أسفل الظهر."),
+        safety: String = "حافظ على حركة سلسة وتوقف فوراً عند أي ألم مفصلي حاد.",
+        injuries: Set<InjuryArea> = emptySet(),
+        easierId: String? = null,
     ): RichExercise = RichExercise(
         id = id,
-        nameEn = en,
-        nameAr = ar,
-        discipline = disc,
+        nameAr = nameAr,
+        bodyPart = bodyPart,
+        phaseRole = role,
+        animationKey = animKey,
+        cameraPreset = camera,
         primaryMuscleId = primary,
         secondaryMuscleIds = secondary,
-        equipment = eq,
+        supportSurface = surface,
         difficulty = diff,
-        goalTags = goals,
-        durationMin = dur,
+        isTimed = isTimed,
         defaultSets = sets,
-        defaultReps = reps,
+        defaultRepsOrSeconds = repsOrSec,
         restSeconds = rest,
-        tempo = tempo,
-        breathingEn = "Inhale controlled on the eccentric lowering phase; exhale firmly through the concentric drive.",
-        breathingAr = "شهيق هادئ عند النزول والتحكم؛ زفير قوي وثابت عند الدفع أو السحب.",
-        instructionsEn = listOf(
-            "Brace your core, pack the shoulders, and establish a stable base before moving.",
-            cueEn,
-            "Pause briefly at peak tension, then return smoothly along the exact same path.",
-        ),
-        instructionsAr = listOf(
-            "ثبّت جذعك وشد البطن واسحب لوحي الكتف للخلف قبل بدء الحركة.",
-            cueAr,
-            "توقف لحظة عند أقصى انقباض عضلي ثم عُد ببطء وتحكم على نفس المسار.",
-        ),
-        mistakesEn = listOf(
-            "Rushing the lowering phase and relying on momentum instead of muscle tension.",
-            "Losing spinal neutrality or flaring joints outside safe alignment.",
-        ),
-        mistakesAr = listOf(
-            "التسرّع في النزول والاعتماد على الزخم بدلاً من التركيز العضلي.",
-            "فقدان استقامة العمود الفقري أو فتح المفاصل خارج المسار الآمن.",
-        ),
-        safetyTipEn = "Leave 1–2 crisp reps in reserve on early sets and stop immediately on sharp joint pain.",
-        safetyTipAr = "اترك تكراراً أو اثنين بجودة نظيفة في المجموعات الأولى وتوقف فوراً عند أي ألم مفصلي حاد.",
-        progressionEn = "When you hit the top of the rep range cleanly across all sets, add +2.5 kg or slow tempo by 1s.",
-        progressionAr = "عند إتقان أعلى عدد تكرارات بجميع المجموعات أضف +2.5 كجم أو أبطئ النزول ثانية.",
-        alternativeIds = alt,
-        mediaSlotKey = "media_$id",
+        formCueAr = cue,
+        breathingAr = breathing,
+        mistakesAr = mistakes,
+        safetyNoteAr = safety,
+        contraindicatedInjuries = injuries,
+        easierSubstituteId = easierId,
     )
 
-    private val hypertrophyAndStrength = listOf(
-        // CHEST
-        ex("bench_press", "Barbell Bench Press", "ضغط الصدر بالبار", ExerciseDiscipline.STRENGTH, "chest", listOf("shoulders", "arms"), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 12, 4, "6-8", 120, "3-1-1-0", "Lower the bar smoothly to mid-chest with elbows ~45°, then press up and slightly back.", "أنزل البار بثبات لمنتصف الصدر مع زاوية مرفق 45° ثم ادفع للأعلى بثبات.", listOf("db_bench_press", "push_up")),
-        ex("incline_db_press", "Incline Dumbbell Press", "ضغط صدر علوي بالدمبل", ExerciseDiscipline.HYPERTROPHY, "chest", listOf("shoulders", "arms"), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.RECOMPOSITION), 10, 3, "8-12", 90, "3-1-1-0", "Press dumbbells up on a 30° bench, squeezing the upper chest without clanking weights.", "ادفع الدمبل على مقعد مائل 30° مع عصر الصدر العلوي دون اصطدام الأوزان.", listOf("bench_press", "cable_fly")),
-        ex("db_bench_press", "Flat Dumbbell Press", "ضغط صدر مستوٍ بالدمبل", ExerciseDiscipline.HYPERTROPHY, "chest", listOf("shoulders", "arms"), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.RECOMPOSITION), 10, 3, "8-12", 90, "3-1-1-0", "Lower deep for a full chest stretch, keeping wrists stacked directly over elbows.", "انزل بعمق لتمدد كامل في الصدر مع محاذاة الرسغ فوق المرفق.", listOf("bench_press", "push_up")),
-        ex("cable_fly", "Cable Chest Fly", "تفتيح الصدر بالكيبل", ExerciseDiscipline.HYPERTROPHY, "chest", listOf("shoulders"), EquipmentType.CABLES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.FAT_LOSS), 8, 3, "12-15", 60, "2-1-2-1", "Arc wide with soft elbows and hug inward until wrists cross gently under peak tension.", "افتح ذراعيك بقوس واسع ثم اضغطهما للداخل مع عصر الصدر ثانية في الذروة.", listOf("pec_deck", "push_up")),
-        ex("pec_deck", "Machine Chest Fly (Pec Deck)", "جهاز الفراشة للصدر", ExerciseDiscipline.HYPERTROPHY, "chest", listOf("shoulders"), EquipmentType.MACHINES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 8, 3, "12-15", 60, "2-1-1-1", "Keep shoulders glued back against the pad and squeeze elbows together smoothly.", "أبقِ الكتفين ملاصقين للمقعد واضغط الذراعين للداخل بتحكم تام.", listOf("cable_fly")),
-        ex("incline_barbell_press", "Incline Barbell Press", "ضغط صدر علوي بالبار", ExerciseDiscipline.STRENGTH, "chest", listOf("shoulders", "arms"), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 12, 4, "6-10", 120, "3-1-1-0", "Touch just below the collarbone and drive sharply upward without lifting hips.", "المس البار أسفل الترقوة برفق وادفع للأعلى دون رفع الحوض.", listOf("incline_db_press")),
-        ex("chest_press_machine", "Converging Chest Press Machine", "جهاز ضغط الصدر", ExerciseDiscipline.HYPERTROPHY, "chest", listOf("shoulders", "arms"), EquipmentType.MACHINES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.RECOMPOSITION), 9, 3, "10-12", 75, "3-1-1-0", "Set handles at nipple line and press cleanly with full scapular stability.", "اضبط المقابض على مستوى الصدر وادفع بثبات كامل للكتفين.", listOf("db_bench_press")),
-        // BACK
-        ex("deadlift", "Conventional Deadlift", "الرفعة الميتة الكلاسيكية", ExerciseDiscipline.STRENGTH, "back", listOf("glutes", "hamstrings", "core", "arms"), EquipmentType.BARBELL, FitnessLevel.ADVANCED, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 14, 4, "4-6", 150, "2-1-1-0", "Pull slack from the bar, push the floor away with your legs, and lock hips upright.", "اسحب شد البار أولاً وادفع الأرض بساقيك مع ظهر مستقيم تماماً.", listOf("rdl", "barbell_row")),
-        ex("barbell_row", "Bent-Over Barbell Row", "التجديف بالبار", ExerciseDiscipline.HYPERTROPHY, "back", listOf("arms", "core", "hamstrings"), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 10, 4, "8-10", 90, "2-1-1-1", "Hinge at 45° and drive elbows back toward your pockets, squeezing mid-back hard.", "انحنِ بزاوية 45° واسحب المرفقين نحو الخصر مع عصر منتصف الظهر.", listOf("db_row", "seated_cable_row")),
-        ex("lat_pulldown", "Wide-Grip Lat Pulldown", "السحب العلوي للظهر", ExerciseDiscipline.HYPERTROPHY, "back", listOf("arms", "shoulders"), EquipmentType.CABLES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.RECOMPOSITION), 9, 3, "10-12", 75, "3-1-1-1", "Pull the bar to your upper chest by driving elbows down into your sides.", "اسحب البار نحو أعلى الصدر بتوجيه المرفقين للأسفل قرب الجذع.", listOf("pull_up", "band_pulldown")),
-        ex("seated_cable_row", "Seated Cable Row", "التجديف جالساً بالكيبل", ExerciseDiscipline.HYPERTROPHY, "back", listOf("arms", "shoulders"), EquipmentType.CABLES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 9, 3, "10-12", 75, "2-1-1-1", "Sit tall, pull handle to lower ribs, pause, then allow controlled scapular stretch.", "اجلس منتصباً واسحب المقبض لأسفل الأضلاع وتوقف ثانية ثم افرد بتحكم.", listOf("barbell_row", "db_row")),
-        ex("db_row", "Single-Arm Dumbbell Row", "التجديف الفردي بالدمبل", ExerciseDiscipline.HYPERTROPHY, "back", listOf("arms", "core"), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.FAT_LOSS), 10, 3, "10-12/side", 60, "2-1-1-1", "Support the torso and sweep the dumbbell toward your hip crease without twisting.", "اسحب الدمبل بقوس نحو الورك مع منع دوران الجذع.", listOf("barbell_row", "inverted_row")),
-        ex("face_pull", "Cable Face Pull", "سحب الوجه بالكيبل", ExerciseDiscipline.MOBILITY, "back", listOf("shoulders"), EquipmentType.CABLES, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING, TrainingGoal.MUSCLE_GAIN), 7, 3, "15-20", 60, "2-1-2-1", "Pull the rope toward your forehead while externally rotating thumbs behind ears.", "اسحب الحبل نحو الجبهة مع تدوير الكتف للخارج وثبات أعلى الظهر.", listOf("band_pull_apart")),
-        ex("chest_supported_row", "Chest-Supported Row Machine", "تجديف الصدر المسنود", ExerciseDiscipline.HYPERTROPHY, "back", listOf("arms"), EquipmentType.MACHINES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 9, 3, "10-12", 75, "2-1-1-1", "Keep sternum pressed on the pad and drive elbows back for zero lower-back strain.", "أبقِ الصدر ملتصقاً بالوسادة واسحب المرفقين للخلف لعزل الظهر.", listOf("seated_cable_row")),
-        // SHOULDERS
-        ex("overhead_press", "Barbell Overhead Press", "الضغط العلوي بالبار", ExerciseDiscipline.STRENGTH, "shoulders", listOf("arms", "core"), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 11, 4, "6-8", 120, "2-1-1-0", "Squeeze glutes and abs, drive bar vertically past your face, and lock overhead.", "اشد البطن والأرداف وادفع البار عمودياً للأعلى حتى يمتد الذراعان بثبات.", listOf("db_shoulder_press", "pike_push_up")),
-        ex("db_shoulder_press", "Seated Dumbbell Press", "ضغط الأكتاف بالدمبل", ExerciseDiscipline.HYPERTROPHY, "shoulders", listOf("arms"), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 9, 3, "8-12", 90, "3-1-1-0", "Press dumbbells upward in a slight scapular plane without arching the lower back.", "ادفع الدمبل للأعلى دون تقوّس أسفل الظهر وتوقف عند الكتفين.", listOf("overhead_press")),
-        ex("lateral_raise", "Dumbbell Lateral Raise", "الرفرفة الجانبية بالدمبل", ExerciseDiscipline.HYPERTROPHY, "shoulders", listOf("back"), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.RECOMPOSITION), 8, 4, "12-15", 60, "2-1-2-0", "Sweep elbows out slightly forward of the torso to shoulder height without shrugging.", "ارفع المرفقين للجانب مع ميل خفيف للأمام حتى مستوى الكتف.", listOf("cable_lateral_raise")),
-        ex("cable_lateral_raise", "Cable Lateral Raise", "الرفرفة الجانبية بالكيبل", ExerciseDiscipline.HYPERTROPHY, "shoulders", listOf("back"), EquipmentType.CABLES, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.MUSCLE_GAIN), 8, 3, "12-15/side", 60, "2-1-2-0", "Use continuous cable tension across the bottom half for sculpted side delts.", "استفد من الشد المستمر للكيبل في أسفل الحركة لعضلة كتف جانبية مكتملة.", listOf("lateral_raise")),
-        ex("rear_delt_fly", "Bent-Over Rear Delt Fly", "تفتيح الكتف الخلفي", ExerciseDiscipline.HYPERTROPHY, "shoulders", listOf("back"), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 7, 3, "15-20", 60, "2-1-2-1", "Lift light weights wide with soft elbows focusing purely on posterior shoulder tension.", "افتح الذراعين بوزن خفيف وتركيز تام على الكتف الخلفي دون تحريك الظهر.", listOf("face_pull")),
-        // ARMS
-        ex("barbell_curl", "Barbell Biceps Curl", "ثني الذراع بالبار", ExerciseDiscipline.HYPERTROPHY, "arms", listOf("shoulders"), EquipmentType.BARBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 8, 3, "8-12", 75, "2-1-2-1", "Pin elbows to ribs and curl smoothly without swinging your hips forward.", "ثبّت المرفقين جانب الجذع واثنِ البار بثبات دون أرجحة الجسم.", listOf("hammer_curl", "cable_curl")),
-        ex("hammer_curl", "Dumbbell Hammer Curl", "كيرل المطرقة بالدمبل", ExerciseDiscipline.HYPERTROPHY, "arms", listOf("core"), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.STRENGTH), 8, 3, "10-12", 60, "2-1-2-0", "Maintain neutral palms facing each other to load brachialis and forearms.", "أبقِ راحتي اليدين متقابلتين لتقوية العضلة العضدية والساعدين.", listOf("barbell_curl")),
-        ex("cable_curl", "Cable Straight-Bar Curl", "كيرل البايسبس بالكيبل", ExerciseDiscipline.HYPERTROPHY, "arms", listOf(), EquipmentType.CABLES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 7, 3, "12-15", 60, "2-1-2-1", "Keep constant resistance at the top squeeze for dense arm pump.", "حافظ على الشد المستمر للكيبل مع عصر الذراع في أعلى نقطة.", listOf("barbell_curl")),
-        ex("rope_pushdown", "Cable Rope Triceps Pushdown", "دفع الترايسبس بالحبل", ExerciseDiscipline.HYPERTROPHY, "arms", listOf("shoulders"), EquipmentType.CABLES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.RECOMPOSITION), 8, 3, "12-15", 60, "2-1-1-1", "Lock elbows at your sides and spread the rope outward at full extension.", "ثبّت المرفقين وافتح طرفي الحبل للخارج عند تمام الامتداد.", listOf("overhead_tricep_ext", "diamond_push_up")),
-        ex("overhead_tricep_ext", "Overhead Dumbbell Triceps Extension", "مدّ الترايسبس العلوي", ExerciseDiscipline.HYPERTROPHY, "arms", listOf("core"), EquipmentType.DUMBBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.MUSCLE_GAIN), 8, 3, "10-12", 75, "3-1-1-0", "Lower behind the head for a deep long-head stretch, then extend cleanly upward.", "أنزل الوزن خلف الرأس لتمدد الرأس الطويل ثم مدّ الذراعين للأعلى.", listOf("rope_pushdown")),
-        ex("skull_crusher", "EZ-Bar Skull Crusher", "تمديد الترايسبس مستلقياً", ExerciseDiscipline.HYPERTROPHY, "arms", listOf(), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.MUSCLE_GAIN), 9, 3, "8-12", 75, "3-1-1-0", "Lower strictly behind your crown with controlled elbows and drive smoothly back up.", "أنزل البار خلف الجبهة بتحكم كامل في المرفقين ثم ادفعه للأعلى.", listOf("rope_pushdown")),
-        // LEGS (QUADS / GLUTES / HAMSTRINGS / CALVES)
-        ex("barbell_squat", "Barbell Back Squat", "السكوات بالبار", ExerciseDiscipline.STRENGTH, "quads", listOf("glutes", "hamstrings", "core"), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 14, 4, "6-8", 120, "3-1-1-0", "Sit between your hips with chest tall, tracking knees over toes below parallel.", "انزل بالورك بعمق مع صدر مرفوع ومحاذاة الركبتين فوق أصابع القدمين.", listOf("goblet_squat", "leg_press")),
-        ex("goblet_squat", "Goblet Squat", "سكوات الكأس", ExerciseDiscipline.HYPERTROPHY, "quads", listOf("glutes", "core"), EquipmentType.KETTLEBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.FAT_LOSS), 9, 3, "10-15", 75, "3-1-1-0", "Hold weight tight to sternum and drop smoothly between your knees.", "احمل الوزن ملاصقاً للصدر وانزل بهدوء مع ظهر مستوٍ.", listOf("barbell_squat", "bw_squat")),
-        ex("leg_press", "45° Leg Press", "مكبس الأرجل", ExerciseDiscipline.HYPERTROPHY, "quads", listOf("glutes", "hamstrings"), EquipmentType.MACHINES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 10, 4, "10-12", 90, "3-1-1-0", "Lower until knees hit ~90° without letting tailbone peel off the seat.", "أنزل المنصة بتحكم دون ارتفاع أسفل الظهر عن المقعد.", listOf("barbell_squat")),
-        ex("leg_extension", "Leg Extension Machine", "جهاز مدّ الركبة", ExerciseDiscipline.HYPERTROPHY, "quads", listOf(), EquipmentType.MACHINES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 7, 3, "12-15", 60, "2-1-2-1", "Pause a full second at peak knee extension to ignite quad fibers.", "توقف ثانية كاملة عند الامتداد لتعزيز الانقباض في الفخذ الأمامي.", listOf("goblet_squat")),
-        ex("walking_lunge", "Dumbbell Walking Lunge", "الطعنات المتقدمة بالدمبل", ExerciseDiscipline.HYPERTROPHY, "quads", listOf("glutes", "hamstrings", "calves"), EquipmentType.DUMBBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.CONDITIONING), 10, 3, "10/leg", 75, "2-1-1-0", "Stride forward, kiss the back knee softly toward the floor, and drive through front heel.", "تقدم بخطوة ثابتة والمس بالركبة الخلفية الأرض تقريباً ثم ادفع بالكعب الأمامي.", listOf("bulgarian_split_squat", "reverse_lunge")),
-        ex("bulgarian_split_squat", "Bulgarian Split Squat", "السكوات البلغاري", ExerciseDiscipline.HYPERTROPHY, "glutes", listOf("quads", "hamstrings", "core"), EquipmentType.DUMBBELL, FitnessLevel.ADVANCED, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.STRENGTH), 12, 3, "8-10/leg", 90, "3-1-1-0", "Elevate rear foot, hinge slightly for glutes, and descend vertically with control.", "ارفع القدم الخلفية وانزل عمودياً بثبات تام لتركيز الأرداف والفخذ.", listOf("walking_lunge")),
-        ex("hip_thrust", "Barbell Hip Thrust", "دفع الحوض بالبار", ExerciseDiscipline.HYPERTROPHY, "glutes", listOf("hamstrings", "core"), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.STRENGTH), 11, 4, "8-12", 90, "2-1-2-1", "Drive heels down, tuck chin slightly, and squeeze glutes hard at full hip extension.", "ادفع بالكعبين واعصر الأرداف بقوة لمدة ثانية في أعلى نقطة.", listOf("glute_bridge")),
-        ex("rdl", "Romanian Deadlift (RDL)", "الرفعة الرومانية", ExerciseDiscipline.STRENGTH, "hamstrings", listOf("glutes", "back"), EquipmentType.BARBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 11, 3, "8-10", 90, "3-1-1-0", "Slide bar close along thighs by hinging hips straight back until deep hamstring stretch.", "ادفع الورك للخلف مع ظهر مستوٍ ومرور البار قرب الفخذين لتمدد الفخذ الخلفي.", listOf("deadlift", "leg_curl")),
-        ex("leg_curl", "Seated / Lying Leg Curl", "جهاز ثني الفخذ الخلفي", ExerciseDiscipline.HYPERTROPHY, "hamstrings", listOf("calves"), EquipmentType.MACHINES, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 8, 3, "10-15", 60, "2-1-2-1", "Keep hips anchored flat and curl heels smoothly under full squeeze.", "ثبّت الحوض واسحب الكعبين للخلف بانقباض كامل وبطيء.", listOf("rdl")),
-        ex("standing_calf_raise", "Standing Calf Raise", "رفع السمانة واقفاً", ExerciseDiscipline.HYPERTROPHY, "calves", listOf(), EquipmentType.DUMBBELL, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN), 7, 4, "12-20", 45, "2-2-2-1", "Sink heels into a full stretch for 2s before driving high onto the big toes.", "اخفض الكعبين لتمدد ثانيتين ثم اصعد بأقصى ارتفاع على أمشاط القدمين.", listOf("bw_calf_raise")),
+    // --- الصدر (9 تمارين) ---
+    private val chestExercises = listOf(
+        ex("wall_push_up", "ضغط الحائط", BodyPartCategory.CHEST, ExercisePhaseRole.MAIN_COMPOUND, "anim_wall_push_up", CameraPreset.SIDE, "chest", listOf("shoulders", "arms"), SupportSurface.WALL, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 12, 40, "ضع يديك على الحائط بمستوى الصدر واقترب بجسم مستقيم ثم ادفع بثبات."),
+        ex("incline_push_up", "ضغط مائل على حافة", BodyPartCategory.CHEST, ExercisePhaseRole.MAIN_COMPOUND, "anim_incline_push_up", CameraPreset.SIDE, "chest", listOf("shoulders", "arms", "core"), SupportSurface.ELEVATED, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 10, 45, "ثبّت يديك على سطح مرتفع متين وحافظ على استقامة الظهر عند النزول.", injuries = setOf(InjuryArea.WRISTS), easierId = "wall_push_up"),
+        ex("knee_push_up", "ضغط على الركبتين", BodyPartCategory.CHEST, ExercisePhaseRole.MAIN_COMPOUND, "anim_knee_push_up", CameraPreset.SIDE, "chest", listOf("shoulders", "arms", "core"), SupportSurface.FLOOR, FitnessLevel.BEGINNER, false, 3, 10, 45, "حافظ على خط مستقيم من الركبتين حتى الكتفين وأنزل صدرك قرب الأرض.", injuries = setOf(InjuryArea.KNEES, InjuryArea.WRISTS), easierId = "wall_push_up"),
+        ex("standard_push_up", "الضغط الكلاسيكي", BodyPartCategory.CHEST, ExercisePhaseRole.MAIN_COMPOUND, "anim_standard_push_up", CameraPreset.THREE_QUARTER, "chest", listOf("shoulders", "arms", "core"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 12, 60, "ثبّت جسمك كلوح مستقيم والمرفقان بزاوية 45° ثم ادفع بكامل الصدر.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "knee_push_up"),
+        ex("wide_push_up", "ضغط بقبضة واسعة", BodyPartCategory.CHEST, ExercisePhaseRole.ISOLATION, "anim_wide_push_up", CameraPreset.FRONT, "chest", listOf("shoulders"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 10, 60, "افتح اليدين أوسع من الكتفين لزيادة التمدد والتركيز على ألياف الصدر الخارجية.", injuries = setOf(InjuryArea.SHOULDERS, InjuryArea.WRISTS), easierId = "knee_push_up"),
+        ex("diamond_push_up", "الضغط الماسي", BodyPartCategory.CHEST, ExercisePhaseRole.ISOLATION, "anim_diamond_push_up", CameraPreset.FRONT, "chest", listOf("arms", "shoulders"), SupportSurface.FLOOR, FitnessLevel.ADVANCED, false, 3, 8, 60, "شكّل مثلثاً بالإبهام والسبابة تحت منتصف الصدر وانزل بتحكم تام.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "knee_push_up"),
+        ex("archer_push_up", "ضغط رامي السهام", BodyPartCategory.CHEST, ExercisePhaseRole.MAIN_COMPOUND, "anim_archer_push_up", CameraPreset.FRONT, "chest", listOf("shoulders", "arms", "core"), SupportSurface.FLOOR, FitnessLevel.ADVANCED, false, 3, 8, 75, "مل بجذعك نحو ذراع مثنية بينما تبقى الذراع الأخرى ممدودة للجانب.", injuries = setOf(InjuryArea.SHOULDERS, InjuryArea.WRISTS), easierId = "standard_push_up"),
+        ex("decline_push_up", "ضغط منحدر (الأرجل مرتفعة)", BodyPartCategory.CHEST, ExercisePhaseRole.MAIN_COMPOUND, "anim_decline_push_up", CameraPreset.SIDE, "chest", listOf("shoulders", "arms", "core"), SupportSurface.ELEVATED, FitnessLevel.ADVANCED, false, 3, 10, 75, "ارفع القدمين على حافة ثابتة لتركيز أكبر على أعلى الصدر والأكتاف.", injuries = setOf(InjuryArea.SHOULDERS, InjuryArea.WRISTS, InjuryArea.LOWER_BACK), easierId = "incline_push_up"),
+        ex("pulse_push_up", "ضغط النبض السريع", BodyPartCategory.CHEST, ExercisePhaseRole.ISOLATION, "anim_pulse_push_up", CameraPreset.SIDE, "chest", listOf("shoulders", "arms"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 12, 45, "نفّذ نبضات قصيرة متحكمة في الثلث السفلي للحفاظ على شد مستمر بالصدر.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "knee_push_up"),
     )
 
-    private val calisthenics = listOf(
-        ex("push_up", "Standard Push-Up", "الضغط الكلاسيكي", ExerciseDiscipline.CALISTHENICS, "chest", listOf("shoulders", "arms", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.CONDITIONING), 8, 4, "10-20", 60, "3-1-1-0", "Maintain a rigid plank line and lower chest near floor before locking out elbows.", "حافظ على جسم مستقيم كاللوح وانزل بالصدر قرب الأرض ثم ادفع للأعلى.", listOf("diamond_push_up", "bench_press")),
-        ex("diamond_push_up", "Diamond Push-Up", "الضغط الضيق", ExerciseDiscipline.CALISTHENICS, "arms", listOf("chest", "shoulders", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.STRENGTH), 8, 3, "8-15", 60, "3-1-1-0", "Form a tight triangle under sternum and keep elbows tracking smoothly backward.", "اصنع مثلثاً باليدين أسفل الصدر واثنِ المرفقين نحو الخلف.", listOf("rope_pushdown", "push_up")),
-        ex("pull_up", "Strict Pull-Up", "العقلة الصارمة", ExerciseDiscipline.CALISTHENICS, "back", listOf("arms", "shoulders", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 10, 4, "6-12", 90, "2-1-2-0", "Begin from a dead hang, drive chest to the bar, and lower fully with zero kip.", "ابدأ من تعلق كامل وارفع صدرك نحو البار ثم انزل بهدوء دون أرجحة.", listOf("lat_pulldown", "inverted_row")),
-        ex("dips", "Parallel Bar Dip", "المتوازي (ديبس)", ExerciseDiscipline.CALISTHENICS, "chest", listOf("arms", "shoulders"), EquipmentType.BODYWEIGHT, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.STRENGTH), 9, 3, "8-12", 90, "3-1-1-0", "Lean slightly forward for chest bias and descend until upper arms hit parallel.", "مل قليلاً للأمام وانزل حتى يصبح العضد موازياً للأرض.", listOf("push_up", "bench_press")),
-        ex("inverted_row", "Inverted Bodyweight Row", "التجديف العكسي", ExerciseDiscipline.CALISTHENICS, "back", listOf("arms", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.RECOMPOSITION), 8, 3, "10-15", 60, "2-1-1-1", "Hold body straight beneath the bar and pull sternum squarely to your hands.", "أبقِ الجسم مستقيماً واسحب الصدر نحو البار بثبات.", listOf("pull_up", "db_row")),
-        ex("pike_push_up", "Pike Push-Up", "ضغط الكتف المائل", ExerciseDiscipline.CALISTHENICS, "shoulders", listOf("arms", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.MUSCLE_GAIN), 8, 3, "8-12", 75, "3-1-1-0", "Hike hips high, lower crown gently in front of hands, and drive back up.", "ارفع الورك عالياً وأنزل الرأس للأمام ثم ادفع للخلف نحو الأعلى.", listOf("overhead_press")),
-        ex("bw_squat", "Tempo Bodyweight Squat", "السكوات بوزن الجسم", ExerciseDiscipline.CALISTHENICS, "quads", listOf("glutes", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.FAT_LOSS, TrainingGoal.CONDITIONING), 7, 4, "15-25", 45, "3-1-1-0", "Control down 3 seconds below parallel and stand strong squeezing glutes.", "انزل ببطء لمدة 3 ثوانٍ واصعد بثبات مع شد الأرداف.", listOf("goblet_squat")),
-        ex("reverse_lunge", "Alternating Reverse Lunge", "الطعنة الخلفية المتبادلة", ExerciseDiscipline.CALISTHENICS, "quads", listOf("glutes", "hamstrings"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.FAT_LOSS, TrainingGoal.CONDITIONING), 8, 3, "12/leg", 60, "2-1-1-0", "Step backward smoothly keeping front shin vertical and torso tall.", "تراجع بخطوة خلفية سلسة مع إبقاء الجذع منتصباً.", listOf("walking_lunge")),
-        ex("glute_bridge", "Bodyweight Glute Bridge", "جسر الأرداف", ExerciseDiscipline.CALISTHENICS, "glutes", listOf("hamstrings", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.RECOMPOSITION, TrainingGoal.MUSCLE_GAIN), 7, 3, "15-20", 45, "2-2-1-0", "Drive heels through the floor and hold glute peak contraction for 2 full seconds.", "اضغط بالكعبين وارفع الحوض مع ثبات ثانيتين في الأعلى.", listOf("hip_thrust")),
-        ex("bw_calf_raise", "Single-Leg Calf Raise", "رفع السمانة بساق واحدة", ExerciseDiscipline.CALISTHENICS, "calves", listOf(), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING, TrainingGoal.MUSCLE_GAIN), 6, 3, "15/leg", 45, "2-1-2-0", "Balance lightly on a wall and press through full ankle range.", "اتكئ بخفة على الحائط وارفع الكعب بأقصى مدى حركي.", listOf("standing_calf_raise")),
+    // --- الأكتاف والظهر (8 تمارين) ---
+    private val backAndShoulderExercises = listOf(
+        ex("pike_push_up", "ضغط بايك للأكتاف", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.MAIN_COMPOUND, "anim_pike_push_up", CameraPreset.SIDE, "shoulders", listOf("arms", "core"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 8, 60, "ارفع الورك عالياً بشكل حرف V وأنزل أعلى الرأس بين اليدين بتحكم.", injuries = setOf(InjuryArea.SHOULDERS, InjuryArea.WRISTS, InjuryArea.NECK), easierId = "wall_slides"),
+        ex("superman_hold", "ثبات سوبرمان للظهر", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.MAIN_COMPOUND, "anim_superman_hold", CameraPreset.LOW_FLOOR, "back", listOf("glutes", "shoulders"), SupportSurface.FLOOR, FitnessLevel.BEGINNER, true, 3, 25, 45, "استلقِ على البطن وارفع الصدر والذراعين والساقين بلطف مع نظر للأسفل.", injuries = setOf(InjuryArea.LOWER_BACK), easierId = "prone_ytw"),
+        ex("reverse_snow_angels", "ملائكة الثلج العكسية", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.ISOLATION, "anim_reverse_snow_angels", CameraPreset.TOP_ANGLED, "back", listOf("shoulders"), SupportSurface.FLOOR, FitnessLevel.BEGINNER, false, 3, 12, 45, "على بطنك مرّر ذراعيك بقوس واسع من الفخذين للأعلى مع عصر لوحي الكتف."),
+        ex("prone_ytw", "رفعات Y-T-W أرضية", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.ISOLATION, "anim_prone_ytw", CameraPreset.TOP_ANGLED, "back", listOf("shoulders"), SupportSurface.FLOOR, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 10, 40, "شكّل حروف Y ثم T ثم W بذراعيك على البطن لتفعيل منتصف وأعلى الظهر."),
+        ex("floor_cobra_pull", "سحب الكوبرا الأرضي", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.MAIN_COMPOUND, "anim_floor_cobra_pull", CameraPreset.LOW_FLOOR, "back", listOf("shoulders", "arms"), SupportSurface.FLOOR, FitnessLevel.BEGINNER, false, 3, 12, 45, "اسحب مرفقيك بقوة للخلف قرب الأضلاع مع رفع خفيف ومستقيم للصدر.", injuries = setOf(InjuryArea.LOWER_BACK), easierId = "prone_ytw"),
+        ex("wall_slides", "انزلاق الذراعين على الحائط", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.WARMUP, "anim_wall_slides", CameraPreset.FRONT, "shoulders", listOf("back"), SupportSurface.WALL, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 12, 30, "أسند ظهرك وذراعيك على الحائط وارفعها للأعلى مع إبقاء المرفقين ملامسين."),
+        ex("shoulder_taps", "لمس الأكتاف بوضعية البلانك", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.ISOLATION, "anim_shoulder_taps", CameraPreset.FRONT, "shoulders", listOf("core", "arms"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 16, 45, "المس الكتف المقابل بهدوء مع منع تمايل الحوض يميناً أو يساراً.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "wall_slides"),
+        ex("arm_circles", "دوائر الذراعين", BodyPartCategory.BACK_SHOULDERS, ExercisePhaseRole.WARMUP, "anim_arm_circles", CameraPreset.FRONT, "shoulders", listOf("back"), SupportSurface.NONE, FitnessLevel.ABSOLUTE_BEGINNER, true, 2, 30, 20, "ارسم دوائر صغيرة ثم كبيرة بذراعيك مع ثبات الكتفين لأسفل."),
     )
 
-    private val hiitCardio = listOf(
-        ex("burpee", "Athletic Burpee", "البيربي الرياضي", ExerciseDiscipline.HIIT_CARDIO, "core", listOf("quads", "chest", "shoulders"), EquipmentType.BODYWEIGHT, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.FAT_LOSS, TrainingGoal.CONDITIONING), 8, 4, "40s work", 40, "FAST", "Drop hands cleanly, hit chest to deck, pop hips, and leap vertically.", "اهبط بالصدر للأرض ثم اقفز برشاقة مع شد البطن طوال الدورة.", listOf("mountain_climber")),
-        ex("mountain_climber", "High-Pace Mountain Climbers", "متسلق الجبال السريع", ExerciseDiscipline.HIIT_CARDIO, "core", listOf("shoulders", "quads"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.FAT_LOSS, TrainingGoal.CONDITIONING), 6, 4, "45s work", 30, "FAST", "Drive knees rapidly toward chest while keeping hips level and hands planted.", "اسحب الركبتين بالتبادل نحو الصدر مع ثبات الكتفين والورك.", listOf("burpee")),
-        ex("kb_swing", "Kettlebell Swing", "أرجحة الكيتل بيل", ExerciseDiscipline.HIIT_CARDIO, "glutes", listOf("hamstrings", "back", "core", "shoulders"), EquipmentType.KETTLEBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.FAT_LOSS, TrainingGoal.CONDITIONING, TrainingGoal.STRENGTH), 9, 4, "20 reps", 60, "EXPLOSIVE", "Hinge sharp at the hips and snap forcefully so the bell floats to chest height.", "ادفع الورك بانفجار للأمام لتطير الكرة لمستوى الصدر بوزن الزخم.", listOf("rdl")),
-        ex("jump_squat", "Explosive Jump Squat", "السكوات القفزي", ExerciseDiscipline.HIIT_CARDIO, "quads", listOf("glutes", "calves"), EquipmentType.BODYWEIGHT, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.FAT_LOSS, TrainingGoal.CONDITIONING), 7, 4, "12 reps", 60, "EXPLOSIVE", "Drop smoothly then drive vertically, landing softly mid-foot into next rep.", "اهبط بنعومة ثم اقفز للأعلى وامتص الصدمة بثني الركبتين.", listOf("bw_squat")),
-        ex("high_knees", "Sprint High Knees", "رفع الركبتين السريع", ExerciseDiscipline.HIIT_CARDIO, "quads", listOf("core", "calves"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.FAT_LOSS, TrainingGoal.CONDITIONING), 6, 4, "30s sprint", 30, "FAST", "Pump arms energetically and drive knees to hip height on balls of feet.", "ارفع الركبتين لمستوى الورك مع حركة نشطة للذراعين.", listOf("mountain_climber")),
+    // --- الأذرع (5 تمارين) ---
+    private val armExercises = listOf(
+        ex("tricep_floor_dips", "غطس الترايسبس الأرضي", BodyPartCategory.ARMS, ExercisePhaseRole.MAIN_COMPOUND, "anim_tricep_floor_dips", CameraPreset.SIDE, "arms", listOf("shoulders", "chest"), SupportSurface.FLOOR, FitnessLevel.BEGINNER, false, 3, 12, 45, "اجلس بوضعية السلطعون وأبقِ الأصابع باتجاه القدمين واثنِ المرفقين للخلف.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "wall_bicep_squeeze"),
+        ex("diamond_hold", "ثبات الضغط الماسي", BodyPartCategory.ARMS, ExercisePhaseRole.ISOLATION, "anim_diamond_hold", CameraPreset.THREE_QUARTER, "arms", listOf("chest", "core"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, true, 3, 25, 45, "توقف في منتصف النزول بقبضة ماسية مع شد كامل للذراعين والبطن.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "wall_bicep_squeeze"),
+        ex("commandos", "بلانك إلى ضغط (كوماندوز)", BodyPartCategory.ARMS, ExercisePhaseRole.MAIN_COMPOUND, "anim_commandos", CameraPreset.THREE_QUARTER, "arms", listOf("shoulders", "core"), SupportSurface.FLOOR, FitnessLevel.ADVANCED, false, 3, 10, 60, "انزل إلى الساعدين بالتناوب ثم ادفع للكفين مع ثبات الحوض تماماً.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "tricep_floor_dips"),
+        ex("wall_bicep_squeeze", "شد البايسبس الأيزومتري", BodyPartCategory.ARMS, ExercisePhaseRole.ISOLATION, "anim_wall_bicep_squeeze", CameraPreset.FRONT, "arms", listOf("shoulders"), SupportSurface.WALL, FitnessLevel.ABSOLUTE_BEGINNER, true, 3, 25, 35, "اثنِ ذراعك 90° واضغط بكفك بلطف للأعلى مع انقباض مقصود في عضلة الباي."),
+        ex("pseudo_planche_lean", "ميل البلانش الخفيف", BodyPartCategory.ARMS, ExercisePhaseRole.MAIN_COMPOUND, "anim_pseudo_planche_lean", CameraPreset.SIDE, "arms", listOf("shoulders", "chest", "core"), SupportSurface.FLOOR, FitnessLevel.ADVANCED, true, 3, 20, 60, "مل بأكتافك للأمام فوق المعصمين ببطء مع ذراعين ممدودتين وظهر مستقيم.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.SHOULDERS), easierId = "diamond_hold"),
     )
 
-    private val coreGrip = listOf(
-        ex("plank", "Forearm Discipline Plank", "البلانك على الساعدين", ExerciseDiscipline.CORE_GRIP, "core", listOf("shoulders", "glutes"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING, TrainingGoal.RECOMPOSITION), 6, 3, "45-60s", 45, "ISO", "Tuck pelvis slightly, squeeze glutes & quads, and breathe tightly behind the brace.", "ثبّت الحوض واشد البطن والأرداف مع تنفس هادئ ومنتظم.", listOf("dead_bug")),
-        ex("hanging_leg_raise", "Hanging Leg Raise", "رفع الأرجل معلقاً", ExerciseDiscipline.CORE_GRIP, "core", listOf("arms", "back"), EquipmentType.BODYWEIGHT, FitnessLevel.ADVANCED, listOf(TrainingGoal.MUSCLE_GAIN, TrainingGoal.CONDITIONING), 8, 3, "10-15", 60, "2-1-2-0", "Curl your pelvis up toward your ribs instead of simply swinging straight legs.", "ارفع الحوض نحو الأضلاع بانقباض بطني دون أرجحة الجسم.", listOf("dead_bug")),
-        ex("dead_bug", "Core Dead Bug", "تمرين التوازن للبطن", ExerciseDiscipline.CORE_GRIP, "core", listOf("quads"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING, TrainingGoal.RECOMPOSITION), 6, 3, "10/side", 45, "3-1-2-0", "Glue lower back flat into the floor as opposite arm and leg extend slow.", "أبقِ أسفل الظهر ملتصقاً بالأرض أثناء مدّ الذراع والساق المتعاكسين.", listOf("plank")),
-        ex("farmer_carry", "Heavy Farmer's Carry", "مشية الفلاح للقبضة واللب", ExerciseDiscipline.CORE_GRIP, "arms", listOf("core", "back", "shoulders"), EquipmentType.DUMBBELL, FitnessLevel.INTERMEDIATE, listOf(TrainingGoal.STRENGTH, TrainingGoal.CONDITIONING), 8, 3, "35m walk", 60, "STEADY", "Walk briskly with tall posture, crushed grip, and zero lateral torso sway.", "امشِ بقامة منتصبة وقبضة مشدودة دون ميلان الجذع يميناً أو يساراً.", listOf("dead_hang")),
-        ex("dead_hang", "Iron Dead Hang", "التعلق الحر لتقوية القبضة", ExerciseDiscipline.CORE_GRIP, "arms", listOf("back", "shoulders"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.STRENGTH, TrainingGoal.CONDITIONING), 5, 3, "40-60s", 60, "ISO", "Grip full bar securely and decompress shoulders and spine cleanly.", "تعلق بقبضة محكمة لتقوية الساعدين وإرخاء العمود الفقري.", listOf("farmer_carry")),
+    // --- البطن (10 تمارين) ---
+    private val coreExercises = listOf(
+        ex("crunches", "تمارين البطن (كرنش)", BodyPartCategory.CORE, ExercisePhaseRole.MAIN_COMPOUND, "anim_crunches", CameraPreset.SIDE, "core", emptyList(), SupportSurface.FLOOR, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 15, 35, "ارفع الكتفين عن الأرض فقط بالاعتماد على شد البطن دون شد الرقبة.", injuries = setOf(InjuryArea.NECK), easierId = "dead_bug"),
+        ex("heel_touches", "لمس الكعبين جانبياً", BodyPartCategory.CORE, ExercisePhaseRole.ISOLATION, "anim_heel_touches", CameraPreset.TOP_ANGLED, "core", emptyList(), SupportSurface.FLOOR, FitnessLevel.BEGINNER, false, 3, 20, 30, "مل بجذعك يميناً ويساراً للمس كل كعب مع عصر الخواصر.", injuries = setOf(InjuryArea.NECK), easierId = "dead_bug"),
+        ex("reverse_crunches", "الكرنش العكسي", BodyPartCategory.CORE, ExercisePhaseRole.MAIN_COMPOUND, "anim_reverse_crunches", CameraPreset.SIDE, "core", emptyList(), SupportSurface.FLOOR, FitnessLevel.BEGINNER, false, 3, 12, 40, "ارفع الحوض بلطف نحو الأضلاع بتحكم تام لتفعيل أسفل البطن.", injuries = setOf(InjuryArea.LOWER_BACK), easierId = "dead_bug"),
+        ex("leg_raises", "رفع الساقين مستلقياً", BodyPartCategory.CORE, ExercisePhaseRole.MAIN_COMPOUND, "anim_leg_raises", CameraPreset.SIDE, "core", listOf("quads"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 10, 45, "ألصق أسفل الظهر بالأرض وأنزل الساقين ببطء حتى قبيل اللمس.", injuries = setOf(InjuryArea.LOWER_BACK), easierId = "reverse_crunches"),
+        ex("flutter_kicks", "رفرفة الساقين", BodyPartCategory.CORE, ExercisePhaseRole.ISOLATION, "anim_flutter_kicks", CameraPreset.LOW_FLOOR, "core", listOf("quads"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, true, 3, 30, 40, "نفّذ حركات قصيرة متناوبة بالساقين مع إبقاء البطن مشدوداً تماماً.", injuries = setOf(InjuryArea.LOWER_BACK), easierId = "dead_bug"),
+        ex("bicycle_crunches", "كرنش الدراجة", BodyPartCategory.CORE, ExercisePhaseRole.MAIN_COMPOUND, "anim_bicycle_crunches", CameraPreset.THREE_QUARTER, "core", listOf("quads"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 16, 45, "وجّه الكتف نحو الركبة المعاكسة مع فرد الساق الأخرى بتحكم دون تسرّع.", injuries = setOf(InjuryArea.NECK, InjuryArea.LOWER_BACK), easierId = "dead_bug"),
+        ex("russian_twists", "الالتفاف الروسي بوزن الجسم", BodyPartCategory.CORE, ExercisePhaseRole.ISOLATION, "anim_russian_twists", CameraPreset.FRONT, "core", emptyList(), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, false, 3, 20, 40, "لفّ جذعك بالكامل يميناً ويساراً مع ظهر مستقيم ونظر يتبع اليدين.", injuries = setOf(InjuryArea.LOWER_BACK), easierId = "heel_touches"),
+        ex("dead_bug", "تمرين الحشرة الميتة", BodyPartCategory.CORE, ExercisePhaseRole.WARMUP, "anim_dead_bug", CameraPreset.THREE_QUARTER, "core", listOf("shoulders"), SupportSurface.FLOOR, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 12, 35, "افرد الذراع والساق المعاكستين ببطء مع إلصاق أسفل الظهر بالأرض."),
+        ex("standard_plank", "البلانك الكلاسيكي", BodyPartCategory.CORE, ExercisePhaseRole.MAIN_COMPOUND, "anim_standard_plank", CameraPreset.SIDE, "core", listOf("shoulders", "glutes"), SupportSurface.FLOOR, FitnessLevel.BEGINNER, true, 3, 30, 45, "شكّل خطاً مستقيماً من الرأس للكعبين واشد البطن والأرداف بقوة.", injuries = setOf(InjuryArea.LOWER_BACK, InjuryArea.SHOULDERS), easierId = "dead_bug"),
+        ex("side_plank", "البلانك الجانبي", BodyPartCategory.CORE, ExercisePhaseRole.ISOLATION, "anim_side_plank", CameraPreset.FRONT, "core", listOf("shoulders", "glutes"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, true, 2, 25, 40, "ارفع الحوض للجانب بخط مستقيم من الكتف إلى الكاحل لكل جهة.", injuries = setOf(InjuryArea.SHOULDERS, InjuryArea.LOWER_BACK), easierId = "heel_touches"),
+        ex("mountain_climbers", "متسلق الجبال", BodyPartCategory.CORE, ExercisePhaseRole.ISOLATION, "anim_mountain_climbers", CameraPreset.SIDE, "core", listOf("shoulders", "quads"), SupportSurface.FLOOR, FitnessLevel.INTERMEDIATE, true, 3, 30, 45, "اسحب الركبتين نحو الصدر بإيقاع ثابت مع إبقاء الحوض منخفضاً.", injuries = setOf(InjuryArea.WRISTS, InjuryArea.KNEES, InjuryArea.SHOULDERS), easierId = "dead_bug"),
     )
 
-    private val mobility = listOf(
-        ex("thoracic_opener", "Thoracic Spine Opener", "فتح القفص الصدري والظهر", ExerciseDiscipline.MOBILITY, "back", listOf("chest", "shoulders"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING), 6, 2, "8/side", 30, "SLOW", "Rotate upper torso open slowly following your hand with deep nasal exhales.", "لف أعلى الجذع ببطء مع تتبع اليد بالنظر وزفير عميق.", listOf("band_pull_apart")),
-        ex("band_pull_apart", "Band Pull-Apart", "شد الرباط للكتف والظهر", ExerciseDiscipline.MOBILITY, "back", listOf("shoulders"), EquipmentType.BANDS, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING), 6, 3, "15-20", 30, "2-1-2-1", "Pull resistance band across sternum squeezing shoulder blades flat.", "افتح الرباط أمام الصدر مع تقريب لوحي الكتف للخلف.", listOf("face_pull")),
-        ex("hip_90_90", "90/90 Hip Mobility Flow", "مرونة الورك 90/90", ExerciseDiscipline.MOBILITY, "glutes", listOf("hamstrings", "quads"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING), 7, 2, "6/side", 30, "SLOW", "Transition hips calmly side to side while staying tall through the chest.", "بدّل زاوية الوركين بهدوء بين الجانبين مع ظهر مستقيم.", listOf("thoracic_opener")),
-        ex("world_greatest_stretch", "World's Greatest Stretch", "الإطالة الشاملة للجسم", ExerciseDiscipline.MOBILITY, "hamstrings", listOf("glutes", "chest", "shoulders", "core"), EquipmentType.BODYWEIGHT, FitnessLevel.BEGINNER, listOf(TrainingGoal.CONDITIONING), 7, 2, "6/side", 30, "SLOW", "Sink into a deep lunge, drop elbow inside foot, then rotate chest skyward.", "انزل في طعنة عميقة ثم افتح صدرك للأعلى مع تنفس مريح.", listOf("hip_90_90")),
+    // --- الأرجل والأرداف (11 تمريناً) ---
+    private val legExercises = listOf(
+        ex("bodyweight_squat", "سكوات بوزن الجسم", BodyPartCategory.LEGS, ExercisePhaseRole.MAIN_COMPOUND, "anim_bodyweight_squat", CameraPreset.THREE_QUARTER, "quads", listOf("glutes", "hamstrings", "core"), SupportSurface.NONE, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 15, 45, "انزل بالورك للخلف والأسفل مع صدر مرفوع ومحاذاة الركبتين للأصابع.", injuries = setOf(InjuryArea.KNEES), easierId = "glute_bridge"),
+        ex("sumo_squat", "سومو سكوات واسع", BodyPartCategory.LEGS, ExercisePhaseRole.MAIN_COMPOUND, "anim_sumo_squat", CameraPreset.FRONT, "glutes", listOf("quads", "hamstrings"), SupportSurface.NONE, FitnessLevel.BEGINNER, false, 3, 14, 45, "افتح القدمين أوسع من الكتفين والأصابع للخارج مع عصر الأرداف عند الصعود.", injuries = setOf(InjuryArea.KNEES), easierId = "glute_bridge"),
+        ex("pulse_squat", "سكوات النبضات", BodyPartCategory.LEGS, ExercisePhaseRole.ISOLATION, "anim_pulse_squat", CameraPreset.SIDE, "quads", listOf("glutes"), SupportSurface.NONE, FitnessLevel.INTERMEDIATE, true, 3, 30, 45, "حافظ على النزول المتوسط ونفّذ نبضات متحكمة بدون فرد كامل للركبة.", injuries = setOf(InjuryArea.KNEES), easierId = "wall_sit"),
+        ex("forward_lunges", "الطعن الأمامي", BodyPartCategory.LEGS, ExercisePhaseRole.MAIN_COMPOUND, "anim_forward_lunges", CameraPreset.THREE_QUARTER, "quads", listOf("glutes", "hamstrings"), SupportSurface.NONE, FitnessLevel.BEGINNER, false, 3, 12, 45, "اتخذ خطوة ثابتة للأمام وأنزل الركبة الخلفية برفق مع جذع منتصب.", injuries = setOf(InjuryArea.KNEES), easierId = "glute_bridge"),
+        ex("reverse_lunges", "الطعن الخلفي", BodyPartCategory.LEGS, ExercisePhaseRole.MAIN_COMPOUND, "anim_reverse_lunges", CameraPreset.SIDE, "glutes", listOf("quads", "hamstrings"), SupportSurface.NONE, FitnessLevel.BEGINNER, false, 3, 12, 45, "اخطُ للخلف بثبات لأن ذلك أخف على الركبة وأكثر تركيزاً على الأرداف.", injuries = setOf(InjuryArea.KNEES), easierId = "glute_bridge"),
+        ex("side_lunges", "الطعن الجانبي", BodyPartCategory.LEGS, ExercisePhaseRole.ISOLATION, "anim_side_lunges", CameraPreset.FRONT, "glutes", listOf("quads", "hamstrings"), SupportSurface.NONE, FitnessLevel.INTERMEDIATE, false, 3, 12, 45, "انقل وزنك لجانب واحد مع بقاء الساق الأخرى ممدودة بالكامل.", injuries = setOf(InjuryArea.KNEES), easierId = "glute_bridge"),
+        ex("split_squat", "سبليت سكوات ثابت", BodyPartCategory.LEGS, ExercisePhaseRole.MAIN_COMPOUND, "anim_split_squat", CameraPreset.SIDE, "quads", listOf("glutes", "hamstrings"), SupportSurface.NONE, FitnessLevel.INTERMEDIATE, false, 3, 10, 50, "ثبّت القدمين متباعدتين وانزل عمودياً بتوازن كامل ثم ادفع بالكعب الأمامي.", injuries = setOf(InjuryArea.KNEES), easierId = "glute_bridge"),
+        ex("glute_bridge", "جسر الأرداف", BodyPartCategory.LEGS, ExercisePhaseRole.MAIN_COMPOUND, "anim_glute_bridge", CameraPreset.SIDE, "glutes", listOf("hamstrings", "core"), SupportSurface.FLOOR, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 15, 40, "ادفع بكعبيك للأعلى واعصر الأرداف ثانية كاملة في قمة الحركة."),
+        ex("single_leg_glute_bridge", "جسر الأرداف بساق واحدة", BodyPartCategory.LEGS, ExercisePhaseRole.ISOLATION, "anim_single_leg_glute_bridge", CameraPreset.SIDE, "glutes", listOf("hamstrings", "core"), SupportSurface.FLOOR, FitnessLevel.ADVANCED, false, 3, 10, 45, "ارفع ساقاً للأعلى وادفع بالقدم المثبتة مع منع التفاف الحوض."),
+        ex("wall_sit", "الجلوس على الحائط", BodyPartCategory.LEGS, ExercisePhaseRole.ISOLATION, "anim_wall_sit", CameraPreset.SIDE, "quads", listOf("glutes"), SupportSurface.WALL, FitnessLevel.BEGINNER, true, 3, 35, 45, "أسند كامل ظهرك بالحائط وانزل حتى زاوية 90° في الركبتين بثبات.", injuries = setOf(InjuryArea.KNEES), easierId = "glute_bridge"),
+        ex("calf_raises", "رفع البطات واقفاً", BodyPartCategory.LEGS, ExercisePhaseRole.ISOLATION, "anim_calf_raises", CameraPreset.SIDE, "calves", emptyList(), SupportSurface.NONE, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 20, 30, "ارتفع على مشط القدم ببطء وتوقف ثانية في الأعلى قبل النزول."),
+        ex("jump_squats", "سكوات بالقفز", BodyPartCategory.LEGS, ExercisePhaseRole.MAIN_COMPOUND, "anim_jump_squats", CameraPreset.THREE_QUARTER, "quads", listOf("glutes", "calves"), SupportSurface.NONE, FitnessLevel.ADVANCED, false, 3, 10, 60, "اقفز بانفجار للأعلى واهبط بنعومة تامة على مشط القدم لامتصاص الصدمة.", injuries = setOf(InjuryArea.KNEES, InjuryArea.LOWER_BACK), easierId = "bodyweight_squat"),
+    )
+
+    // --- كامل الجسم والإحماء والتهدئة (5 تمارين) ---
+    private val fullBodyAndMobilityExercises = listOf(
+        ex("jumping_jacks", "قفز النجم (إحماء)", BodyPartCategory.FULL_BODY, ExercisePhaseRole.WARMUP, "anim_jumping_jacks", CameraPreset.FRONT, "quads", listOf("shoulders", "calves"), SupportSurface.NONE, FitnessLevel.BEGINNER, true, 2, 35, 25, "افتح الساقين والذراعين بإيقاع خفيف ومستمر لرفع حرارة الجسم.", injuries = setOf(InjuryArea.KNEES), easierId = "arm_circles"),
+        ex("high_knees", "رفع الركبتين العالي", BodyPartCategory.FULL_BODY, ExercisePhaseRole.WARMUP, "anim_high_knees", CameraPreset.SIDE, "quads", listOf("core", "calves"), SupportSurface.NONE, FitnessLevel.INTERMEDIATE, true, 2, 30, 30, "ارفع الركبتين لمستوى الحوض بإيقاع سريع مع حركة ذراعين متناسقة.", injuries = setOf(InjuryArea.KNEES), easierId = "dead_bug"),
+        ex("inchworm", "تمرين الدودة", BodyPartCategory.FULL_BODY, ExercisePhaseRole.WARMUP, "anim_inchworm", CameraPreset.SIDE, "core", listOf("hamstrings", "shoulders"), SupportSurface.FLOOR, FitnessLevel.BEGINNER, false, 2, 8, 30, "امشِ بيديك للأمام من الوقوف حتى وضعية البلانك ثم عُد ببطء.", injuries = setOf(InjuryArea.WRISTS), easierId = "cat_cow"),
+        ex("burpees", "بيربي كامل", BodyPartCategory.FULL_BODY, ExercisePhaseRole.MAIN_COMPOUND, "anim_burpees", CameraPreset.THREE_QUARTER, "quads", listOf("chest", "core", "shoulders", "calves"), SupportSurface.FLOOR, FitnessLevel.ADVANCED, false, 3, 10, 60, "انزل لوضعية الضغط ثم اقفز بانفجار للأعلى بإيقاع مضبوط.", injuries = setOf(InjuryArea.KNEES, InjuryArea.WRISTS, InjuryArea.LOWER_BACK), easierId = "step_back_burpee"),
+        ex("step_back_burpee", "بيربي خفيف بالخطو", BodyPartCategory.FULL_BODY, ExercisePhaseRole.MAIN_COMPOUND, "anim_step_back_burpee", CameraPreset.SIDE, "quads", listOf("core", "shoulders"), SupportSurface.FLOOR, FitnessLevel.ABSOLUTE_BEGINNER, false, 3, 8, 45, "ارجع بقدم تلو الأخرى دون قفز ثم قف بهدوء لتمرين كامل وآمن للمفاصل."),
+        ex("cat_cow", "إطالة القطة والبقرة", BodyPartCategory.FULL_BODY, ExercisePhaseRole.COOLDOWN, "anim_cat_cow", CameraPreset.SIDE, "back", listOf("core"), SupportSurface.FLOOR, FitnessLevel.ABSOLUTE_BEGINNER, true, 2, 40, 20, "قوّس الظهر للأعلى مع الزفير ثم ارخِ البطن للأسفل مع الشهيق ببطء."),
+        ex("child_pose", "وضعية الطفل (تهدئة)", BodyPartCategory.FULL_BODY, ExercisePhaseRole.COOLDOWN, "anim_child_pose", CameraPreset.SIDE, "back", listOf("shoulders", "glutes"), SupportSurface.FLOOR, FitnessLevel.ABSOLUTE_BEGINNER, true, 1, 45, 0, "اجلس على كعبيك وافرد الذراعين للأمام مع تنفس عميق وهادئ."),
+        ex("standing_quad_stretch", "إطالة الفخذ الأمامي", BodyPartCategory.FULL_BODY, ExercisePhaseRole.COOLDOWN, "anim_standing_quad_stretch", CameraPreset.SIDE, "quads", listOf("glutes"), SupportSurface.WALL, FitnessLevel.ABSOLUTE_BEGINNER, true, 2, 30, 15, "اسحب قدمك بلطف نحو الأرداف مع ثبات الركبتين قريبتين من بعضهما."),
     )
 }

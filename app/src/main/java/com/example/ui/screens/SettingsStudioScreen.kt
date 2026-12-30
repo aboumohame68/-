@@ -1,10 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,343 +10,463 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import com.example.data.ModelRepository
-import com.example.locales.AppLanguage
-import com.example.model.CardStylePreset
-import com.example.model.MotionIntensity
-import com.example.model.ThemePresetId
-import com.example.model.UiDensity
-import com.example.model.UnitSystem
-import com.example.services.PaymentMethodOption
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import com.example.config.AppConfig
+import com.example.model.AppThemeMode
+import com.example.model.AuthMode
+import com.example.model.CameraPreset
+import com.example.model.CustomMusicTrack
+import com.example.model.GraphicsQuality
+import com.example.services.MusicPlayerState
 import com.example.ui.ContiplineUiState
-import com.example.ui.components.ContiplineCard
-import com.example.ui.theme.ContiplineThemes
-import com.example.ui.theme.LocalAppStrings
+import com.example.ui.components.GroupedInsetCard
+import com.example.ui.components.GroupedNavRow
+import com.example.ui.components.GroupedRowDivider
+import com.example.ui.components.GroupedSwitchRow
+import com.example.ui.components.PillChip
+import com.example.ui.components.SectionHeader
 import com.example.ui.theme.LocalContiplinePalette
 
+/**
+ * Native iOS / Material 3 grouped inset Settings screen.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsStudioScreen(
     uiState: ContiplineUiState,
-    onSetLanguage: (AppLanguage) -> Unit,
-    onSetTheme: (ThemePresetId) -> Unit,
-    onSetCustomAccent: (Long?) -> Unit,
-    onSetCardStyle: (CardStylePreset) -> Unit,
-    onSetDensity: (UiDensity) -> Unit,
-    onSetFontScale: (Float) -> Unit,
-    onSetMotion: (MotionIntensity) -> Unit,
-    onSetUnits: (UnitSystem) -> Unit,
-    onSetHighlightIntensity: (Float) -> Unit,
-    onSetReminder: (String, Boolean) -> Unit,
-    onOpenProfileEditor: () -> Unit,
-    onOpenUpgrade: () -> Unit,
-    onOpenAbout: () -> Unit,
+    onEditProfile: () -> Unit,
+    onLinkGoogle: () -> Unit,
+    onSetDefaultRest: (Int) -> Unit,
+    onToggleAutoAdvance: (Boolean) -> Unit,
+    onToggleMuscleTensionDefault: (Boolean) -> Unit,
+    onSetDefaultCamera: (CameraPreset) -> Unit,
+    onSetMusicVolume: (Float) -> Unit,
+    onToggleMute: (Boolean) -> Unit,
+    onToggleSfx: (Boolean) -> Unit,
+    onToggleMetronome: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onImportMusicUris: (List<Uri>) -> Unit,
+    onPlayTrack: (String) -> Unit,
+    onDeleteTrack: (CustomMusicTrack) -> Unit,
+    onToggleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onSetGraphicsQuality: (GraphicsQuality) -> Unit,
+    onSetThemeMode: (AppThemeMode) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: (String) -> Unit,
-    onResetData: () -> Unit,
+    onResetProgress: () -> Unit,
+    onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
+    val profile = uiState.snapshot.profile
     val prefs = uiState.snapshot.prefs
-    val isAr = prefs.language == AppLanguage.AR
+    val musicState = uiState.musicPlayerState
+    val tracks = uiState.snapshot.customTracks
+
+    val audioPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onImportMusicUris(uris)
+        }
+    }
+
+    var showRestPicker by remember { mutableStateOf(false) }
+    var showCameraPicker by remember { mutableStateOf(false) }
+    var showGraphicsPicker by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
-    var showImportBox by remember { mutableStateOf(false) }
+    var resetConfirmStage by remember { mutableStateOf(0) } // 0=closed, 1=first confirm, 2=final confirm
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(strings["settings_title"], style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
+        Text("الإعدادات", style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
 
-        // $2 Remove Ads Upgrade Banner
-        ContiplineCard(elevated = true, accentBorder = true) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = palette.primaryAccent, modifier = Modifier.size(30.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(if (prefs.isAdFree) "Ad-Free Active" else strings["upgrade_title"], style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-                        Text(if (prefs.isAdFree) "Thank you for supporting Contipline" else strings["upgrade_price"], style = MaterialTheme.typography.labelSmall, color = palette.primaryAccent)
-                    }
-                }
-                Button(onClick = onOpenUpgrade, colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent), modifier = Modifier.testTag("settings_open_upgrade_button")) {
-                    Text(if (prefs.isAdFree) "Manage" else "$2.00")
-                }
-            }
+        // 1. الحساب والملف الشخصي
+        SectionHeader("الحساب والملف الشخصي")
+        GroupedInsetCard {
+            GroupedNavRow(
+                icon = Icons.Rounded.Edit,
+                title = "تعديل البيانات والأهداف والإصابات",
+                subtitle = "${profile.name.ifBlank { "متدرب" }} • ${profile.fitnessLevel.labelAr}",
+                onClick = onEditProfile,
+            )
+            GroupedRowDivider()
+            GroupedNavRow(
+                icon = Icons.Rounded.AccountCircle,
+                title = "حالة حساب Google",
+                valueText = if (profile.authMode == AuthMode.GOOGLE_STUB) "مرتبط" else "حفظ محلي",
+                onClick = onLinkGoogle,
+            )
         }
 
-        // Instant Multi-Language Switcher (AR RTL / EN / FR / ES)
-        ContiplineCard {
-            Text(strings["settings_language"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppLanguage.entries.forEach { lang ->
-                    SelectChip("${lang.nativeLabel} (${lang.code.uppercase()})", prefs.language == lang, modifier = Modifier.testTag("lang_chip_${lang.code}")) {
-                        onSetLanguage(lang)
-                    }
-                }
-            }
+        // 2. التدريب
+        SectionHeader("التدريب")
+        GroupedInsetCard {
+            GroupedNavRow(
+                icon = Icons.Rounded.Timer,
+                title = "الراحة الافتراضية بين المجموعات",
+                valueText = "${prefs.defaultRestSeconds} ث",
+                onClick = { showRestPicker = true },
+            )
+            GroupedRowDivider()
+            GroupedSwitchRow(
+                icon = Icons.Rounded.PlayArrow,
+                title = "الانتقال التلقائي للمجموعة التالية",
+                checked = prefs.autoAdvanceSets,
+                onCheckedChange = onToggleAutoAdvance,
+            )
+            GroupedRowDivider()
+            GroupedSwitchRow(
+                icon = Icons.Rounded.Visibility,
+                title = "إظهار توتر العضلات افتراضياً",
+                checked = prefs.showMuscleTensionOverlay,
+                onCheckedChange = onToggleMuscleTensionDefault,
+            )
+            GroupedRowDivider()
+            GroupedNavRow(
+                icon = Icons.Rounded.Videocam,
+                title = "زاوية الكاميرا الافتراضية",
+                valueText = prefs.defaultCameraAngle.labelAr,
+                onClick = { showCameraPicker = true },
+            )
         }
 
-        // 6 Theme Presets + Custom Accent Picker
-        ContiplineCard {
-            Text(strings["settings_theme"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemePresetId.entries.forEach { preset ->
-                    val pPalette = ContiplineThemes.resolve(preset, null)
-                    val selected = prefs.themePreset == preset
-                    Surface(
-                        color = if (selected) pPalette.primaryAccent.copy(alpha = 0.25f) else palette.surfaceElevated.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(if (selected) 1.6.dp else 1.dp, if (selected) pPalette.primaryAccent else palette.metallicBorder),
-                        modifier = Modifier.clickable { onSetTheme(preset) }.testTag("theme_${preset.name.lowercase()}"),
-                    ) {
-                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(pPalette.primaryAccent))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isAr) preset.labelAr else preset.labelEn, style = MaterialTheme.typography.labelSmall, color = palette.textPrimary)
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(if (isAr) "لون إبراز مخصّص" else "Custom Accent Color", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(0xFFE59A3C, 0xFFDF414A, 0xFF63C5F2, 0xFF3EC48E, 0xFFAB47BC, 0xFFD4AF37).forEach { hex ->
-                    Box(
+        // 3. الصوت والموسيقى
+        SectionHeader("الصوت والموسيقى")
+        GroupedInsetCard {
+            GroupedNavRow(
+                icon = Icons.Rounded.LibraryMusic,
+                title = "إضافة مقاطع موسيقى خاصة",
+                subtitle = "نسخ دائم بصيغ MP3 / M4A / WAV / OGG بدون إنترنت",
+                valueText = "${tracks.size}",
+                onClick = {
+                    audioPicker.launch(arrayOf("audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav", "audio/ogg", "audio/*"))
+                },
+            )
+            if (tracks.isNotEmpty()) {
+                tracks.forEach { track ->
+                    val isCurrentPlaying = musicState.currentTrackId == track.id && musicState.isPlaying
+                    GroupedRowDivider()
+                    Row(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(hex))
-                            .clickable { onSetCustomAccent(hex) },
-                    )
-                }
-            }
-        }
-
-        // Card Style, Density, Font Scale & Motion
-        ContiplineCard {
-            Text(strings["settings_card_style"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CardStylePreset.entries.forEach { st ->
-                    SelectChip(if (isAr) st.labelAr else st.labelEn, prefs.cardStyle == st) { onSetCardStyle(st) }
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectChip("Compact", prefs.density == UiDensity.COMPACT) { onSetDensity(UiDensity.COMPACT) }
-                SelectChip("Spacious", prefs.density == UiDensity.SPACIOUS) { onSetDensity(UiDensity.SPACIOUS) }
-                SelectChip(if (prefs.unitSystem == UnitSystem.METRIC) "KG / CM" else "LB / FT", true) {
-                    onSetUnits(if (prefs.unitSystem == UnitSystem.METRIC) UnitSystem.IMPERIAL else UnitSystem.METRIC)
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("${strings["settings_motion"]}: ${prefs.motionIntensity.name}", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-            Spacer(modifier = Modifier.height(4.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MotionIntensity.entries.forEach { m ->
-                    SelectChip(m.name, prefs.motionIntensity == m) { onSetMotion(m) }
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text("Font Scale: ${String.format(java.util.Locale.US, "%.2f", prefs.fontScale)}x", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-            Slider(value = prefs.fontScale, onValueChange = onSetFontScale, valueRange = 0.88f..1.18f, colors = SliderDefaults.colors(thumbColor = palette.primaryAccent, activeTrackColor = palette.primaryAccent))
-        }
-
-        // 3D Muscle Highlight Intensity (Original GitHub 3D model preserves natural colors)
-        ContiplineCard {
-            Text(strings["settings_body"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = strings["anatomy_original_3d_badge"],
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "${strings["settings_glow_intensity"]}: ${(prefs.muscleHighlightIntensity * 100).toInt()}%",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
-            )
-            Slider(
-                value = prefs.muscleHighlightIntensity,
-                onValueChange = onSetHighlightIntensity,
-                valueRange = 0.25f..1.0f,
-                colors = SliderDefaults.colors(thumbColor = palette.primaryAccent, activeTrackColor = palette.primaryAccent),
-            )
-        }
-
-        // Smart Reminders
-        ContiplineCard {
-            Text(strings["settings_reminders"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            ReminderRow(if (isAr) "تذكير التمرين اليومي" else "Workout Time Alert", prefs.workoutReminderEnabled) { onSetReminder("workout", it) }
-            ReminderRow(if (isAr) "تذكير شرب الماء" else "Hydration Reminder", prefs.waterReminderEnabled) { onSetReminder("water", it) }
-            ReminderRow(if (isAr) "تذكير يوم الراحة" else "Rest Day Alert", prefs.restDayReminderEnabled) { onSetReminder("rest", it) }
-            ReminderRow(if (isAr) "تذكير الفحص اليومي" else "Coach Check-In", prefs.coachCheckInEnabled) { onSetReminder("checkin", it) }
-        }
-
-        // Profile, Backup JSON, About & Reset
-        ContiplineCard {
-            Text(strings["settings_data"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(onClick = onOpenProfileEditor, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, palette.metallicBorder)) {
-                Text(strings["settings_profile"])
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, palette.metallicBorder)) {
-                    Text(strings["settings_export"], style = MaterialTheme.typography.labelSmall)
-                }
-                OutlinedButton(onClick = { showImportBox = !showImportBox }, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, palette.metallicBorder)) {
-                    Text(strings["settings_import"], style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            if (showImportBox) {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(value = importText, onValueChange = { importText = it }, label = { Text("Paste JSON backup") }, modifier = Modifier.fillMaxWidth())
-                Spacer(modifier = Modifier.height(6.dp))
-                Button(onClick = { onImportBackup(importText); showImportBox = false }, colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent)) {
-                    Text(strings["btn_save"])
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedButton(onClick = onOpenAbout, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, palette.metallicBorder)) {
-                Text(strings["settings_about"])
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedButton(onClick = onResetData, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, palette.danger)) {
-                Text(strings["btn_reset"], color = palette.danger)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(130.dp))
-    }
-}
-
-@Composable
-private fun ReminderRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val palette = LocalContiplinePalette.current
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = palette.primaryAccent))
-    }
-}
-
-@Composable
-fun UpgradeCheckoutDialog(
-    isAdFree: Boolean,
-    isAr: Boolean,
-    onPurchase: (PaymentMethodOption) -> Unit,
-    onToggleDevAdFree: (Boolean) -> Unit,
-    onClose: () -> Unit,
-) {
-    val palette = LocalContiplinePalette.current
-    val strings = LocalAppStrings.current
-    var selected by remember { mutableStateOf(PaymentMethodOption.GOOGLE_PAY) }
-
-    Dialog(onDismissRequest = onClose) {
-        ContiplineCard(elevated = true, accentBorder = true, contentPadding = 18.dp) {
-            Text(strings["upgrade_title"], style = MaterialTheme.typography.headlineSmall, color = palette.primaryAccent)
-            Text(strings["upgrade_price"], style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                if (isAr) "• إزالة إعلانات التمارين نهائياً\n• دعم تطوير Contipline\n• قالب دفع آمن جاهز لربط Stripe / Play Billing"
-                else "• Zero simulated exercise ads forever\n• Support Contipline development\n• Clean billingService ready for Stripe / Play Billing",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            PaymentMethodOption.entries.forEach { method ->
-                val active = method == selected
-                Surface(
-                    color = if (active) palette.primaryAccent.copy(alpha = 0.22f) else palette.background.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(if (active) 1.4.dp else 1.dp, if (active) palette.primaryAccent else palette.metallicBorder),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { selected = method },
-                ) {
-                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (active) Icons.Rounded.CheckCircle else Icons.Rounded.CreditCard, contentDescription = null, tint = if (active) palette.primaryAccent else palette.textSecondary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(if (isAr) method.labelAr else method.labelEn, style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
-                            Text(method.subtitleEn, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (musicState.currentTrackId == track.id) palette.limeAccent else palette.textPrimary,
+                                maxLines = 1,
+                            )
+                            val durText = if (track.durationSec > 0) {
+                                String.format(java.util.Locale.US, "%d:%02d", track.durationSec / 60, track.durationSec % 60)
+                            } else "محفوظ محلياً"
+                            Text(durText, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        }
+                        IconButton(onClick = { onPlayTrack(track.id) }) {
+                            Icon(
+                                imageVector = if (isCurrentPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isCurrentPlaying) "إيقاف مؤقت" else "تشغيل",
+                                tint = palette.limeAccent,
+                            )
+                        }
+                        IconButton(onClick = { onDeleteTrack(track) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "حذف المقطع",
+                                tint = palette.danger,
+                            )
                         }
                     }
                 }
+                GroupedRowDivider()
+                GroupedSwitchRow(
+                    icon = Icons.Rounded.Repeat,
+                    title = "تكرار المقطع الحالي",
+                    checked = musicState.repeatEnabled,
+                    onCheckedChange = { onToggleRepeat() },
+                )
+                GroupedRowDivider()
+                GroupedSwitchRow(
+                    icon = Icons.Rounded.Shuffle,
+                    title = "تشغيل عشوائي للقائمة",
+                    checked = musicState.shuffleEnabled,
+                    onCheckedChange = { onToggleShuffle() },
+                )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(strings["upgrade_dev_toggle"], style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, modifier = Modifier.weight(1f))
-                Switch(checked = isAdFree, onCheckedChange = onToggleDevAdFree, colors = SwitchDefaults.colors(checkedTrackColor = palette.primaryAccent))
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text(strings["btn_cancel"]) }
-                Button(onClick = { onPurchase(selected) }, colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent), modifier = Modifier.weight(1.3f).testTag("confirm_upgrade_stub_button")) {
-                    Text("Pay $2.00 (Stub)")
+            GroupedRowDivider()
+            GroupedSwitchRow(
+                icon = Icons.Rounded.VolumeOff,
+                title = "كتم سريع للصوت والموسيقى",
+                checked = prefs.isMuted,
+                onCheckedChange = onToggleMute,
+            )
+            GroupedRowDivider()
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("مستوى صوت الموسيقى", style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
+                    Text("${if (prefs.isMuted) 0 else (prefs.musicVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = palette.limeAccent)
                 }
+                Slider(
+                    value = prefs.musicVolume,
+                    onValueChange = onSetMusicVolume,
+                    colors = SliderDefaults.colors(thumbColor = palette.limeAccent, activeTrackColor = palette.limeAccent, inactiveTrackColor = palette.groupedRowSurface),
+                )
             }
+            GroupedRowDivider()
+            GroupedSwitchRow(
+                icon = Icons.Rounded.VolumeUp,
+                title = "المؤثرات الصوتية للتمرين",
+                checked = prefs.soundSfxEnabled,
+                onCheckedChange = onToggleSfx,
+            )
+            GroupedRowDivider()
+            GroupedSwitchRow(
+                icon = Icons.Rounded.FitnessCenter,
+                title = "إيقاع الحركة (مترونوم هادئ)",
+                checked = prefs.tempoMetronomeEnabled,
+                onCheckedChange = onToggleMetronome,
+            )
+            GroupedRowDivider()
+            GroupedSwitchRow(
+                icon = Icons.Rounded.Vibration,
+                title = "الاهتزاز التفاعلي",
+                checked = prefs.hapticsEnabled,
+                onCheckedChange = onToggleHaptics,
+            )
         }
-    }
-}
 
-@Composable
-fun AboutLicensesDialog(onClose: () -> Unit) {
-    val palette = LocalContiplinePalette.current
-    Dialog(onDismissRequest = onClose) {
-        ContiplineCard(elevated = true, accentBorder = true, contentPadding = 18.dp) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("About Contipline", style = MaterialTheme.typography.headlineSmall, color = palette.primaryAccent)
-                Text("Forged by Consistency — Native Kotlin + Jetpack Compose + SceneView offline-first fitness architecture.", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-                Text("3D Model Attribution (CC BY 4.0):\n• Robin Neubauer (human-muscle-rig)\n• BodyParts3D anatomical source data\n• Release: ${ModelRepository.MODEL_DOWNLOAD_URL}", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-                Text("Privacy & Play Compliance:\nAll profile, workout, nutrition, and backup data stay locally on your device. No live advertising SDKs or AD_ID permissions are bundled.", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(onClick = onClose, colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent), modifier = Modifier.fillMaxWidth()) {
-                    Text("Close")
-                }
-            }
+        // 4. الأداء والرسوميات (3D)
+        SectionHeader("الأداء والرسوميات (3D)")
+        GroupedInsetCard {
+            GroupedNavRow(
+                icon = Icons.Rounded.Speed,
+                title = "جودة الرسوميات ثلاثية الأبعاد",
+                valueText = prefs.graphicsQuality.labelAr,
+                onClick = { showGraphicsPicker = true },
+            )
+            GroupedRowDivider()
+            GroupedSwitchRow(
+                icon = Icons.Rounded.DarkMode,
+                title = "وضع الاستوديو الفاتح",
+                subtitle = if (prefs.themeMode == AppThemeMode.LIGHT_STUDIO) "فاتح نظيف" else "داكن مطفي (الافتراضي)",
+                checked = prefs.themeMode == AppThemeMode.LIGHT_STUDIO,
+                onCheckedChange = { isLight ->
+                    onSetThemeMode(if (isLight) AppThemeMode.LIGHT_STUDIO else AppThemeMode.DARK_MATTE)
+                },
+            )
         }
+
+        // 5. البيانات
+        SectionHeader("البيانات والنسخ الاحتياطي")
+        GroupedInsetCard {
+            GroupedNavRow(
+                icon = Icons.Rounded.Download,
+                title = "تصدير نسخة احتياطية (JSON)",
+                onClick = onExportBackup,
+            )
+            GroupedRowDivider()
+            GroupedNavRow(
+                icon = Icons.Rounded.Upload,
+                title = "استيراد نسخة احتياطية",
+                onClick = { showImportDialog = true },
+            )
+            GroupedRowDivider()
+            GroupedNavRow(
+                icon = Icons.Rounded.DeleteForever,
+                title = "إعادة ضبط التقدم والسجل",
+                danger = true,
+                onClick = { resetConfirmStage = 1 },
+            )
+        }
+
+        // 6. حول التطبيق
+        SectionHeader("حول التطبيق")
+        GroupedInsetCard {
+            GroupedNavRow(
+                icon = Icons.Rounded.Info,
+                title = "Contipline — الإصدار والتراخيص",
+                valueText = AppConfig.APP_VERSION,
+                onClick = onOpenAbout,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+    }
+
+    if (showRestPicker) {
+        AlertDialog(
+            onDismissRequest = { showRestPicker = false },
+            containerColor = palette.cardSurface,
+            title = { Text("الراحة الافتراضية", color = palette.textPrimary) },
+            text = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(30, 45, 60, 90).forEach { sec ->
+                        PillChip("$sec ثانية", prefs.defaultRestSeconds == sec) {
+                            onSetDefaultRest(sec)
+                            showRestPicker = false
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showRestPicker = false }) { Text("إغلاق", color = palette.limeAccent) } },
+        )
+    }
+
+    if (showCameraPicker) {
+        AlertDialog(
+            onDismissRequest = { showCameraPicker = false },
+            containerColor = palette.cardSurface,
+            title = { Text("زاوية الكاميرا الافتراضية", color = palette.textPrimary) },
+            text = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CameraPreset.entries.forEach { preset ->
+                        PillChip(preset.labelAr, prefs.defaultCameraAngle == preset) {
+                            onSetDefaultCamera(preset)
+                            showCameraPicker = false
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showCameraPicker = false }) { Text("إغلاق", color = palette.limeAccent) } },
+        )
+    }
+
+    if (showGraphicsPicker) {
+        AlertDialog(
+            onDismissRequest = { showGraphicsPicker = false },
+            containerColor = palette.cardSurface,
+            title = { Text("جودة الرسوميات 3D", color = palette.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GraphicsQuality.entries.forEach { q ->
+                        PillChip("${q.labelAr} — ${q.subtitleAr}", prefs.graphicsQuality == q, modifier = Modifier.fillMaxWidth()) {
+                            onSetGraphicsQuality(q)
+                            showGraphicsPicker = false
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGraphicsPicker = false }) { Text("إغلاق", color = palette.limeAccent) } },
+        )
+    }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            containerColor = palette.cardSurface,
+            title = { Text("استيراد نسخة JSON", color = palette.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = importText,
+                    onValueChange = { importText = it },
+                    label = { Text("الصق نص JSON هنا") },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onImportBackup(importText)
+                        importText = ""
+                        showImportDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.limeAccent, contentColor = palette.textOnAccent),
+                ) { Text("استيراد") }
+            },
+            dismissButton = { TextButton(onClick = { showImportDialog = false }) { Text("إلغاء", color = palette.textSecondary) } },
+        )
+    }
+
+    if (resetConfirmStage == 1) {
+        AlertDialog(
+            onDismissRequest = { resetConfirmStage = 0 },
+            containerColor = palette.cardSurface,
+            title = { Text("هل تريد إعادة ضبط التقدم؟", color = palette.textPrimary) },
+            text = { Text("سيتم مسح سجل التمارين والأرقام القياسية والسلسلة الحالية مع بقاء ملفك الشخصي.", color = palette.textSecondary) },
+            confirmButton = {
+                Button(
+                    onClick = { resetConfirmStage = 2 },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.danger),
+                ) { Text("متابعة") }
+            },
+            dismissButton = { TextButton(onClick = { resetConfirmStage = 0 }) { Text("إلغاء", color = palette.textSecondary) } },
+        )
+    } else if (resetConfirmStage == 2) {
+        AlertDialog(
+            onDismissRequest = { resetConfirmStage = 0 },
+            containerColor = palette.cardSurface,
+            title = { Text("تأكيد نهائي", color = palette.danger) },
+            text = { Text("لا يمكن التراجع عن هذه العملية بعد تنفيذها.", color = palette.textSecondary) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        resetConfirmStage = 0
+                        onResetProgress()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.danger),
+                    modifier = Modifier.testTag("settings_confirm_reset_final"),
+                ) { Text("نعم، امسح التقدم") }
+            },
+            dismissButton = { TextButton(onClick = { resetConfirmStage = 0 }) { Text("تراجع", color = palette.textSecondary) } },
+        )
     }
 }

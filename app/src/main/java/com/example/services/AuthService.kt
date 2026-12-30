@@ -1,19 +1,16 @@
 package com.example.services
 
+import com.example.config.AppConfig
 import com.example.model.AuthMode
 
 /**
- * Auth service hook ready for Firebase Auth / Supabase Auth / Google OAuth client ID.
- * Currently operates offline with Guest/Local mode and a clean simulated Google Sign-In stub.
- *
- * DROP-IN LOCATION:
- * - Replace `signInWithGoogle()` with Credential Manager + `GetSignInWithGoogleOption`
- *   (and add your OAuth Web Client ID via the AI Studio Secrets panel / BuildConfig).
+ * Clean Google Sign-In & Local Guest authentication layer.
+ * Reads [AppConfig.googleAuthEnabled] and [AppConfig.googleClientId].
+ * Never traps users behind an unconfigured login wall.
  */
-interface AuthService {
-    suspend fun signInWithGoogle(): Result<AuthAccount>
-    suspend fun signInAsGuest(name: String): AuthAccount
-    suspend fun signOut()
+sealed interface AuthResult {
+    data class Success(val account: AuthAccount) : AuthResult
+    data class NotConfigured(val messageAr: String) : AuthResult
 }
 
 data class AuthAccount(
@@ -23,22 +20,32 @@ data class AuthAccount(
     val mode: AuthMode,
 )
 
-class LocalAuthServiceStub : AuthService {
-    override suspend fun signInWithGoogle(): Result<AuthAccount> = Result.success(
-        AuthAccount(
-            userId = "google_stub_athlete",
-            displayName = "Contipline Athlete",
-            email = "athlete@contipline.local",
-            mode = AuthMode.GOOGLE_STUB,
-        ),
-    )
+class ContiplineAuthService {
 
-    override suspend fun signInAsGuest(name: String): AuthAccount = AuthAccount(
+    val isGoogleConfigured: Boolean
+        get() = AppConfig.googleAuthEnabled && AppConfig.googleClientId.isNotBlank()
+
+    fun signInWithGoogle(): AuthResult {
+        if (!isGoogleConfigured) {
+            return AuthResult.NotConfigured(
+                "ربط حساب Google غير مفعّل بعد في إعدادات المشروع. يمكنك المتابعة الآن بحساب محلي وحفظ كامل تقدمك على الهاتف.",
+            )
+        }
+        // Drop-in point: wire Jetpack Credential Manager + GetSignInWithGoogleOption here.
+        return AuthResult.Success(
+            AuthAccount(
+                userId = "google_user",
+                displayName = "رياضي Contipline",
+                email = "athlete@contipline.app",
+                mode = AuthMode.GOOGLE_STUB,
+            ),
+        )
+    }
+
+    fun signInAsGuest(name: String): AuthAccount = AuthAccount(
         userId = "local_guest",
-        displayName = name.ifBlank { "Athlete" },
+        displayName = name.trim(),
         email = "",
         mode = AuthMode.GUEST,
     )
-
-    override suspend fun signOut() = Unit
 }
